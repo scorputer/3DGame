@@ -1,4 +1,4 @@
-name: LUCA Godot 4.7.2 CI & Regression Gate
+name: LUCA Godot 4.7.2 CI & Visual Regression Gate
 
 on:
   push:
@@ -19,7 +19,7 @@ jobs:
         run: python3 tools/validate_project.py
 
   godot-unit-and-regression:
-    name: Godot 4.7.2 Headless Module & Regression Tests
+    name: Godot 4.7.2 Headless Module, Regression & Creator Limits Smoke Tests
     needs: static-validation
     runs-on: ubuntu-latest
     steps:
@@ -32,5 +32,33 @@ jobs:
           chmod +x /usr/local/bin/godot
       - name: Import project resources headlessly
         run: godot --headless --path . --import --quit
-      - name: Run Built-In Module & Regression Test Suites
+      - name: Run Built-In Module, Regression & Smoke Tests
         run: godot --headless --path . res://tests/run_tests.tscn
+
+  godot-visual-qa:
+    name: Visual Controls & Variety Matrix QA (Rendered Screenshots)
+    needs: godot-unit-and-regression
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Xvfb & Mesa Software GL
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-utils
+      - name: Setup Godot 4.7.2-stable (Linux)
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+      - name: Import project resources
+        run: godot --headless --path . --import --quit
+      - name: Run Visual Controls & Variety Matrix QA Suite
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a --server-args="-screen 0 1280x720x24" godot --rendering-driver opengl3 --path . res://tools/visual_creator_qa.tscn
+      - name: Upload Rendered QA Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: luca-visual-qa-screenshots
+          path: ~/.local/share/godot/app_userdata/LUCA*/*/qa_screenshots/**
+          if-no-files-found: warn

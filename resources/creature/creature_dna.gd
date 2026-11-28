@@ -4,7 +4,9 @@ extends Resource
 ## Reconstructs the exact 3D CreatureRig, Skeleton3D BoneAttachment3D parts,
 ## and PBR skin shader on any peer. Derived stats are never trusted from disk.
 
-const DNA_VERSION := 1
+const DNA_VERSION := 2
+const MIN_SPINE_SEGMENTS := 2
+const MAX_SPINE_SEGMENTS := 24
 
 const PART_CATALOG := {
 	"fin": {"name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
@@ -45,9 +47,12 @@ const SKIN_CATALOG := {
 @export var parent_hashes: PackedStringArray = PackedStringArray()
 
 @export_group("Morphology")
-@export var spine_segment_count: int = 4
-@export_range(0.7, 1.8) var spine_length_scale: float = 1.0
-@export_range(-0.35, 0.35) var spine_arch: float = 0.0
+@export_range(2, 24) var spine_segment_count: int = 4
+@export_range(0.5, 2.5) var spine_length_scale: float = 1.0
+@export_range(-0.45, 0.45) var spine_arch: float = 0.0
+@export_range(0.4, 2.2) var body_girth_scale: float = 1.0
+## Optional per-segment radius multipliers (0.35..2.5) for sculpted heads, waists, and tails
+@export var segment_radii: Array = []
 ## Array of Dictionaries: {part_id, bone_name, offset: [x,y,z], rot_deg: [x,y,z], scale: float, side: int}
 @export var parts: Array = []
 
@@ -129,6 +134,30 @@ func compute_derived_stats() -> Dictionary:
 	}
 
 
+func _canonical_segment_radii() -> Array:
+	var count := clampi(int(spine_segment_count), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	var out: Array = []
+	for i in range(count):
+		var val := 1.0
+		if i < segment_radii.size():
+			val = clampf(float(segment_radii[i]), 0.35, 2.5)
+		out.append(snappedf(val, 0.01))
+	return out
+
+
+func get_segment_radius_mult(t: float) -> float:
+	var count := clampi(int(spine_segment_count), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	if segment_radii.is_empty():
+		return 1.0
+	var f_idx := clampf(t, 0.0, 1.0) * float(count - 1)
+	var i0 := int(floor(f_idx))
+	var i1 := mini(count - 1, i0 + 1)
+	var frac := f_idx - float(i0)
+	var r0 := clampf(float(segment_radii[i0]) if i0 < segment_radii.size() else 1.0, 0.35, 2.5)
+	var r1 := clampf(float(segment_radii[i1]) if i1 < segment_radii.size() else 1.0, 0.35, 2.5)
+	return lerpf(r0, r1, frac)
+
+
 func _canonical_parts() -> Array:
 	var norm: Array = []
 	for p in parts:
@@ -161,9 +190,11 @@ func to_canonical_dict() -> Dictionary:
 		"species_name": str(species_name),
 		"creator_id": str(creator_id),
 		"parent_hashes": Array(parent_hashes),
-		"spine_segment_count": int(spine_segment_count),
-		"spine_length_scale": snappedf(float(spine_length_scale), 0.01),
-		"spine_arch": snappedf(float(spine_arch), 0.01),
+		"spine_segment_count": clampi(int(spine_segment_count), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS),
+		"spine_length_scale": snappedf(clampf(float(spine_length_scale), 0.5, 2.5), 0.01),
+		"spine_arch": snappedf(clampf(float(spine_arch), -0.45, 0.45), 0.01),
+		"body_girth_scale": snappedf(clampf(float(body_girth_scale), 0.4, 2.2), 0.01),
+		"segment_radii": _canonical_segment_radii(),
 		"skin_archetype": str(skin_archetype),
 		"base_color_hex": str(base_color_hex),
 		"highlight_color_hex": str(highlight_color_hex),
@@ -195,9 +226,12 @@ static func from_dict(d: Dictionary) -> CreatureDNA:
 	dna.creator_id = str(d.get("creator_id", "unknown"))
 	var ph: Array = d.get("parent_hashes", [])
 	dna.parent_hashes = PackedStringArray(ph)
-	dna.spine_segment_count = clampi(int(d.get("spine_segment_count", 4)), 3, 6)
-	dna.spine_length_scale = clampf(float(d.get("spine_length_scale", 1.0)), 0.7, 1.8)
-	dna.spine_arch = clampf(float(d.get("spine_arch", 0.0)), -0.35, 0.35)
+	dna.spine_segment_count = clampi(int(d.get("spine_segment_count", 4)), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	dna.spine_length_scale = clampf(float(d.get("spine_length_scale", 1.0)), 0.5, 2.5)
+	dna.spine_arch = clampf(float(d.get("spine_arch", 0.0)), -0.45, 0.45)
+	dna.body_girth_scale = clampf(float(d.get("body_girth_scale", 1.0)), 0.4, 2.2)
+	var raw_radii = d.get("segment_radii", [])
+	dna.segment_radii = raw_radii.duplicate(true) if typeof(raw_radii) == TYPE_ARRAY else []
 	dna.skin_archetype = str(d.get("skin_archetype", "scales"))
 	if not SKIN_CATALOG.has(dna.skin_archetype):
 		dna.skin_archetype = "scales"

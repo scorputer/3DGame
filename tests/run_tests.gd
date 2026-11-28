@@ -7,6 +7,7 @@ const SUITES := [
 	"res://tests/suites/test_dna_storage_png.gd",
 	"res://tests/suites/test_ecology_and_world.gd",
 	"res://tests/suites/test_biome_and_interactions.gd",
+	"res://tests/suites/test_creator_limits_smoke.gd",
 ]
 
 

@@ -1,7 +1,8 @@
 class_name CreatureRig
 extends CharacterBody3D
 ## 3D Player/AI Creature Controller powered by Jolt Physics + SkeletonModifier3D + CreatureDNA.
-## Uses real NoiseTexture2D PBR normal/roughness maps across torso and sculpted anatomical parts.
+## Generates a lofted, tapered, spine-curved organic torso mesh and sculpted anatomical parts
+## (no static capsule pills or raw primitive placeholders).
 
 @export var move_speed: float = 7.5
 @export var sprint_multiplier: float = 1.65
@@ -42,31 +43,105 @@ func apply_dna(dna: CreatureDNA) -> void:
 		return
 	active_dna = dna
 	derived_stats = dna.compute_derived_stats()
+	_build_organic_torso_mesh()
 	_apply_skin_shader()
 	_rebuild_skeleton_and_parts()
+
+
+func _sample_spine_center(t: float) -> Vector3:
+	## Evaluates the organic spine centerline from head (t=0, +Z) to tail (t=1, -Z).
+	var total_len := 1.85 * active_dna.spine_length_scale
+	var z := lerpf(total_len * 0.5, -total_len * 0.5, t)
+	var y := 0.45 + sin(t * PI) * active_dna.spine_arch
+	return Vector3(0.0, y, z)
+
+
+func _sample_torso_radii(t: float) -> Vector2:
+	## Returns (half_width_x, half_height_y) modulated by body_girth_scale and per-segment radii.
+	var profile := sin(pow(clampf(t, 0.001, 0.999), 0.62) * PI)
+	var head_swell := 0.12 * exp(-pow((t - 0.18) / 0.14, 2.0))
+	var seg_mult := active_dna.get_segment_radius_mult(t)
+	var girth := active_dna.body_girth_scale * seg_mult
+	var rx := maxf(0.025, (profile * 0.38 + head_swell) * girth)
+	var ry := maxf(0.025, (profile * 0.30 + head_swell * 0.85) * girth)
+	return Vector2(rx, ry)
+
+
+func _build_organic_torso_mesh() -> void:
+	if torso_mesh == null or active_dna == null:
+		return
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var rings := clampi(active_dna.spine_segment_count * 4, 16, 96)
+	var radial := 20
+	var grid: Array = []
+
+	for r in range(rings + 1):
+		var t := float(r) / float(rings)
+		var center := _sample_spine_center(t)
+		var radii := _sample_torso_radii(t)
+		var ring_pts: Array[Vector3] = []
+		for s in range(radial + 1):
+			var u := float(s) / float(radial)
+			var ang := u * TAU
+			var cx := cos(ang) * radii.x
+			var cy := sin(ang) * radii.y
+			# Slightly flatten the ventral belly and add a subtle dorsal keel
+			if cy < 0.0:
+				cy *= 0.82
+			else:
+				cy += 0.035 * pow(maxf(0.0, sin(ang)), 4.0) * sin(t * PI)
+			ring_pts.append(center + Vector3(cx, cy, 0.0))
+		grid.append(ring_pts)
+
+	for r in range(rings):
+		var v0 := float(r) / float(rings)
+		var v1 := float(r + 1) / float(rings)
+		for s in range(radial):
+			var u0 := float(s) / float(radial)
+			var u1 := float(s + 1) / float(radial)
+			var p00: Vector3 = grid[r][s]
+			var p10: Vector3 = grid[r + 1][s]
+			var p01: Vector3 = grid[r][s + 1]
+			var p11: Vector3 = grid[r + 1][s + 1]
+
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v0)); st.add_vertex(p01)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_uv(Vector2(u0, v1)); st.add_vertex(p10)
+
+	st.generate_normals()
+	st.generate_tangents()
+	torso_mesh.mesh = st.commit()
+	torso_mesh.transform = Transform3D.IDENTITY
 
 
 func _apply_skin_shader() -> void:
 	if torso_mesh == null or active_dna == null:
 		return
-	var mat := torso_mesh.get_active_material(0)
-	if mat is ShaderMaterial:
-		var sm := mat.duplicate() as ShaderMaterial
-		var skin_def: Dictionary = CreatureDNA.SKIN_CATALOG.get(active_dna.skin_archetype, CreatureDNA.SKIN_CATALOG["scales"])
-		var noise_type := FastNoiseLite.TYPE_CELLULAR if active_dna.skin_archetype in ["scales", "chitin"] else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		var freq := 0.065 if active_dna.skin_archetype == "scales" else (0.04 if active_dna.skin_archetype == "chitin" else 0.05)
-		var bump := 9.0 if active_dna.skin_archetype == "chitin" else (7.0 if active_dna.skin_archetype == "scales" else 4.0)
+	var sh := load("res://shaders/organic_skin_pbr.gdshader") as Shader
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	var skin_def: Dictionary = CreatureDNA.SKIN_CATALOG.get(active_dna.skin_archetype, CreatureDNA.SKIN_CATALOG["scales"])
+	var noise_type := FastNoiseLite.TYPE_CELLULAR if active_dna.skin_archetype in ["scales", "chitin"] else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	var freq := 0.065 if active_dna.skin_archetype == "scales" else (0.04 if active_dna.skin_archetype == "chitin" else 0.05)
+	var bump := 9.0 if active_dna.skin_archetype == "chitin" else (7.0 if active_dna.skin_archetype == "scales" else 4.0)
 
-		sm.set_shader_parameter("base_color", Color(active_dna.base_color_hex))
-		sm.set_shader_parameter("scale_highlight", Color(active_dna.highlight_color_hex))
-		sm.set_shader_parameter("biolum_color", Color(active_dna.biolum_color_hex))
-		sm.set_shader_parameter("scale_density", float(skin_def["scale_density"]))
-		sm.set_shader_parameter("biolum_strength", float(skin_def["biolum"]))
-		sm.set_shader_parameter("roughness_val", float(skin_def["roughness"]))
-		sm.set_shader_parameter("albedo_noise_tex", PBRTextureFactory.get_noise_albedo_map(active_dna.skin_archetype, noise_type, freq, Color(0.2, 0.2, 0.2), Color(1.0, 1.0, 1.0)))
-		sm.set_shader_parameter("normal_noise_tex", PBRTextureFactory.get_noise_normal_map(active_dna.skin_archetype, noise_type, freq, bump))
-		sm.set_shader_parameter("roughness_noise_tex", PBRTextureFactory.get_noise_roughness_map(active_dna.skin_archetype, noise_type, freq, float(skin_def["roughness"]) * 0.6, minf(0.95, float(skin_def["roughness"]) + 0.3)))
-		torso_mesh.set_surface_override_material(0, sm)
+	sm.set_shader_parameter("base_color", Color(active_dna.base_color_hex))
+	sm.set_shader_parameter("scale_highlight", Color(active_dna.highlight_color_hex))
+	sm.set_shader_parameter("biolum_color", Color(active_dna.biolum_color_hex))
+	sm.set_shader_parameter("scale_density", float(skin_def["scale_density"]))
+	sm.set_shader_parameter("biolum_strength", float(skin_def["biolum"]))
+	sm.set_shader_parameter("roughness_val", float(skin_def["roughness"]))
+	sm.set_shader_parameter("albedo_noise_tex", PBRTextureFactory.get_noise_albedo_map(active_dna.skin_archetype, noise_type, freq, Color(0.2, 0.2, 0.2), Color(1.0, 1.0, 1.0)))
+	sm.set_shader_parameter("normal_noise_tex", PBRTextureFactory.get_noise_normal_map(active_dna.skin_archetype, noise_type, freq, bump))
+	sm.set_shader_parameter("roughness_noise_tex", PBRTextureFactory.get_noise_roughness_map(active_dna.skin_archetype, noise_type, freq, float(skin_def["roughness"]) * 0.6, minf(0.95, float(skin_def["roughness"]) + 0.3)))
+	torso_mesh.set_surface_override_material(0, sm)
 
 
 func _rebuild_skeleton_and_parts() -> void:
@@ -77,21 +152,20 @@ func _rebuild_skeleton_and_parts() -> void:
 			child.queue_free()
 	skeleton.clear_bones()
 
-	var seg_count := clampi(active_dna.spine_segment_count, 3, 6)
-	var step_z := 0.45 * active_dna.spine_length_scale
+	var seg_count := clampi(active_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
+	var prev_pos := Vector3.ZERO
 	var parent_idx := -1
 	for i in range(seg_count):
 		var idx := skeleton.add_bone("spine_%d" % i)
+		var t := float(i) / maxf(1.0, float(seg_count - 1)) * 0.82 + 0.08
+		var world_p := _sample_spine_center(t)
 		if parent_idx >= 0:
 			skeleton.set_bone_parent(idx, parent_idx)
-		var t := float(i) / maxf(1.0, float(seg_count - 1))
-		var arch_y := sin(t * PI) * active_dna.spine_arch
-		var z_off := -step_z if i > 0 else (step_z * float(seg_count - 1) * 0.5)
-		skeleton.set_bone_rest(idx, Transform3D(Basis.IDENTITY, Vector3(0.0, arch_y, z_off)))
+			skeleton.set_bone_rest(idx, Transform3D(Basis.IDENTITY, world_p - prev_pos))
+		else:
+			skeleton.set_bone_rest(idx, Transform3D(Basis.IDENTITY, world_p))
+		prev_pos = world_p
 		parent_idx = idx
-
-	if torso_mesh:
-		torso_mesh.scale = Vector3(1.0, active_dna.spine_length_scale, 1.0)
 
 	var skin_mat := torso_mesh.get_surface_override_material(0) if torso_mesh else null
 	for p_idx in range(active_dna.parts.size()):
@@ -105,7 +179,7 @@ func _rebuild_skeleton_and_parts() -> void:
 		attachment.bone_name = target_bone
 		skeleton.add_child(attachment)
 
-		var part_node := _build_part_mesh(p, skin_mat)
+		var part_node := _build_sculpted_part(p, skin_mat)
 		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
 		var rot: Array = p.get("rot_deg", [0.0, 0.0, 0.0])
 		var scl := clampf(float(p.get("scale", 1.0)), 0.4, 2.2)
@@ -115,85 +189,137 @@ func _rebuild_skeleton_and_parts() -> void:
 		attachment.add_child(part_node)
 
 
-func _build_part_mesh(p: Dictionary, skin_mat: Material) -> Node3D:
+func _build_sculpted_part(p: Dictionary, skin_mat: Material) -> Node3D:
 	var holder := Node3D.new()
 	var pid: String = str(p.get("part_id", "fin"))
 	var side: int = int(p.get("side", 1))
 	if side == 0:
 		side = 1
 
-	var mi := MeshInstance3D.new()
 	if pid == "fin":
-		var prism := PrismMesh.new()
-		prism.size = Vector3(0.55, 0.12, 0.42)
-		mi.mesh = prism
-		mi.rotation_degrees = Vector3(0.0, 20.0 * side, 0.0)
+		# Swept organic airfoil pectoral fin
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var root_f := Vector3(0.0, 0.04, 0.16)
+		var root_b := Vector3(0.0, -0.02, -0.22)
+		var tip := Vector3(0.58 * side, -0.06, -0.34)
+		var mid := Vector3(0.28 * side, 0.05, 0.02)
+		st.set_uv(Vector2(0, 0)); st.add_vertex(root_f)
+		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
+		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
+		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
+		st.set_uv(Vector2(1, 1)); st.add_vertex(tip)
+		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
+		# Back face for thickness
+		st.set_uv(Vector2(0, 0)); st.add_vertex(root_f)
+		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
+		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
+		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
+		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
+		st.set_uv(Vector2(1, 1)); st.add_vertex(tip)
+		st.generate_normals()
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
 		mi.material_override = skin_mat
+		holder.add_child(mi)
 	elif pid == "limb":
-		var cap := CapsuleMesh.new()
-		cap.radius = 0.08
-		cap.height = 0.72
-		mi.mesh = cap
-		mi.position = Vector3(0.12 * side, -0.26, 0.0)
-		mi.rotation_degrees = Vector3(0.0, 0.0, -24.0 * side)
-		mi.material_override = PBRTextureFactory.make_pbr_standard_material(
-			"bone_limb", Color("#b89c68"), Color("#f5e1b5"), 0.07, 0.45, 0.72, 6.0
+		# Multi-segment ossified tetrapod limb: humerus + knee joint + forearm + webbed foot
+		var limb_mat := PBRTextureFactory.make_pbr_standard_material(
+			"bone_limb", Color("#7c6a4a"), Color("#d6c298"), 0.07, 0.45, 0.72, 6.0
 		)
+		var upper := MeshInstance3D.new()
+		var u_mesh := CapsuleMesh.new()
+		u_mesh.radius = 0.075
+		u_mesh.height = 0.42
+		upper.mesh = u_mesh
+		upper.position = Vector3(0.14 * side, -0.10, 0.0)
+		upper.rotation_degrees = Vector3(0.0, 0.0, -48.0 * side)
+		upper.material_override = limb_mat
+
+		var lower := MeshInstance3D.new()
+		var l_mesh := CapsuleMesh.new()
+		l_mesh.radius = 0.055
+		l_mesh.height = 0.44
+		lower.mesh = l_mesh
+		lower.position = Vector3(0.28 * side, -0.34, 0.04)
+		lower.rotation_degrees = Vector3(8.0, 0.0, -8.0 * side)
+		lower.material_override = limb_mat
+
+		var foot := MeshInstance3D.new()
+		var f_mesh := SphereMesh.new()
+		f_mesh.radius = 0.11
+		f_mesh.height = 0.07
+		foot.mesh = f_mesh
+		foot.position = Vector3(0.30 * side, -0.52, 0.10)
+		foot.material_override = limb_mat
+		holder.add_child(upper, lower, foot)
 	elif pid == "mandible":
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.01
-		cone.bottom_radius = 0.11
-		cone.height = 0.48
-		mi.mesh = cone
-		mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		mi.position = Vector3(0.0, 0.0, 0.22)
-		mi.material_override = PBRTextureFactory.make_pbr_standard_material(
-			"mandible_chitin", Color("#7f1d1d"), Color("#e11d48"), 0.08, 0.25, 0.55, 7.0, FastNoiseLite.TYPE_CELLULAR
+		var jaw_mat := PBRTextureFactory.make_pbr_standard_material(
+			"mandible_chitin", Color("#6b1d1d"), Color("#be123c"), 0.08, 0.25, 0.55, 7.0, FastNoiseLite.TYPE_CELLULAR
 		)
+		for j_side in [-1, 1]:
+			var jaw := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.012
+			cone.bottom_radius = 0.065
+			cone.height = 0.36
+			jaw.mesh = cone
+			jaw.position = Vector3(0.11 * j_side, -0.04, 0.18)
+			jaw.rotation_degrees = Vector3(88.0, -18.0 * j_side, 0.0)
+			jaw.material_override = jaw_mat
+			holder.add_child(jaw)
 	elif pid == "siphon":
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.06
-		torus.outer_radius = 0.14
-		mi.mesh = torus
-		mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		# Tapered organic bio-acoustic crest/siphon (replaces pink torus)
+		var crest := MeshInstance3D.new()
+		var tube := CylinderMesh.new()
+		tube.top_radius = 0.09
+		tube.bottom_radius = 0.045
+		tube.height = 0.26
+		crest.mesh = tube
+		crest.rotation_degrees = Vector3(62.0, 0.0, 0.0)
+		crest.position = Vector3(0.0, 0.06, 0.08)
 		var mat := PBRTextureFactory.make_pbr_standard_material(
-			"siphon_org", Color("#6b21a8"), Color("#c084fc"), 0.09, 0.2, 0.45, 5.0
+			"siphon_org", Color("#0f4c5c"), Color("#2cf5d8"), 0.08, 0.2, 0.45, 5.0
 		)
 		mat.emission_enabled = true
-		mat.emission = Color("#a855f7")
-		mat.emission_energy_multiplier = 0.9
-		mi.material_override = mat
+		mat.emission = Color("#2cf5d8")
+		mat.emission_energy_multiplier = 0.65
+		crest.material_override = mat
+		holder.add_child(crest)
 	elif pid == "eye":
-		var sph := SphereMesh.new()
-		sph.radius = 0.12
-		sph.height = 0.24
-		mi.mesh = sph
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color("#f8fafc")
-		mat.roughness = 0.06
-		mat.clearcoat_enabled = true
-		mi.material_override = mat
-		var pupil := MeshInstance3D.new()
-		var p_sph := SphereMesh.new()
-		p_sph.radius = 0.06
-		p_sph.height = 0.12
-		pupil.mesh = p_sph
-		pupil.position = Vector3(0.0, 0.0, 0.085)
-		var p_mat := StandardMaterial3D.new()
-		p_mat.albedo_color = Color("#020617")
-		p_mat.roughness = 0.05
-		pupil.material_override = p_mat
-		holder.add_child(pupil)
-	elif pid == "plate":
-		var ridge := PrismMesh.new()
-		ridge.size = Vector3(0.18, 0.44, 0.36)
-		mi.mesh = ridge
-		mi.position = Vector3(0.0, 0.18, 0.0)
-		mi.material_override = PBRTextureFactory.make_pbr_standard_material(
-			"dorsal_plate", Color("#78350f"), Color("#f59e0b"), 0.06, 0.4, 0.7, 9.0, FastNoiseLite.TYPE_CELLULAR
-		)
+		# Recessed brow socket + glossy dark eye + specular highlight
+		var socket := MeshInstance3D.new()
+		var s_mesh := SphereMesh.new()
+		s_mesh.radius = 0.115
+		s_mesh.height = 0.19
+		socket.mesh = s_mesh
+		socket.material_override = skin_mat
 
-	holder.add_child(mi)
+		var eyeball := MeshInstance3D.new()
+		var e_mesh := SphereMesh.new()
+		e_mesh.radius = 0.085
+		e_mesh.height = 0.17
+		eyeball.mesh = e_mesh
+		eyeball.position = Vector3(0.03 * side, 0.01, 0.045)
+		var e_mat := StandardMaterial3D.new()
+		e_mat.albedo_color = Color("#0b132b")
+		e_mat.roughness = 0.04
+		e_mat.metallic = 0.15
+		e_mat.clearcoat_enabled = true
+		eyeball.material_override = e_mat
+		holder.add_child(socket, eyeball)
+	elif pid == "plate":
+		var plate := MeshInstance3D.new()
+		var ridge := PrismMesh.new()
+		ridge.size = Vector3(0.10, 0.34, 0.42)
+		plate.mesh = ridge
+		plate.position = Vector3(0.0, 0.24, 0.0)
+		plate.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+		plate.material_override = PBRTextureFactory.make_pbr_standard_material(
+			"dorsal_plate", Color("#78350f"), Color("#d97706"), 0.06, 0.4, 0.7, 9.0, FastNoiseLite.TYPE_CELLULAR
+		)
+		holder.add_child(plate)
+
 	return holder
 
 

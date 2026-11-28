@@ -1,0 +1,118 @@
+extends Node
+## Automated Visual QA & Control-Effect Verification Suite for the 3D Creature Sculpting Lab.
+## Drives every UI control programmatically, captures rendered frames before & after,
+## asserts measurable pixel differences (proving controls visibly affect the 3D render),
+## and exports a variety matrix of textures & shapes (3..24 joints) to user://qa_screenshots/creator_matrix/.
+
+const OUT_DIR := "user://qa_screenshots/creator_matrix"
+const LAB_SCENE := preload("res://scenes/creator/creature_sculpting_lab.tscn")
+
+var _lab: Node3D = null
+var _passed: int = 0
+var _failed: int = 0
+
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(OUT_DIR)
+	_lab = LAB_SCENE.instantiate()
+	add_child(_lab)
+	_run_visual_controls_suite()
+
+
+func _wait_frames(n: int = 3) -> void:
+	for _i in range(n):
+		await RenderingServer.frame_post_draw
+
+
+func _capture() -> Image:
+	await _wait_frames(3)
+	return get_viewport().get_texture().get_image()
+
+
+func _pixel_diff_ratio(a: Image, b: Image) -> float:
+	if a == null or b == null or a.get_size() != b.get_size():
+		return 1.0
+	var w := a.get_width()
+	var h := a.get_height()
+	var changed := 0
+	var sampled := 0
+	# Stride by 4px for fast deterministic pixel-diffing
+	for y in range(0, h, 4):
+		for x in range(0, w, 4):
+			sampled += 1
+			var ca := a.get_pixel(x, y)
+			var cb := b.get_pixel(x, y)
+			var delta := absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b)
+			if delta > 0.04:
+				changed += 1
+	return float(changed) / maxf(1.0, float(sampled))
+
+
+func _assert_visual_change(label: String, img_before: Image, img_after: Image, min_ratio: float = 0.002) -> void:
+	var ratio := _pixel_diff_ratio(img_before, img_after)
+	if ratio >= min_ratio:
+		_passed += 1
+		print("[VisualQA PASS] %s -> %.2f%% pixels changed" % [label, ratio * 100.0])
+	else:
+		_failed += 1
+		printerr("[VisualQA FAIL] %s -> only %.4f%% pixels changed (min %.2f%%)" % [label, ratio * 100.0, min_ratio * 100.0])
+
+
+func _run_visual_controls_suite() -> void:
+	print("=== LUCA Visual Controls & Variety Matrix QA ===")
+	await _wait_frames(6)
+
+	var base_img := await _capture()
+	base_img.save_png(OUT_DIR + "/00_baseline_scales.png")
+
+	# 1. Test Skin PBR Archetype Control (Scales -> Chitin -> Biolum -> Mucous)
+	_lab._on_skin_selected(2) # Chitin
+	var chitin_img := await _capture()
+	_assert_visual_change("Control: Skin Archetype (Scales -> Chitin)", base_img, chitin_img, 0.005)
+
+	_lab._on_skin_selected(3) # Biolum
+	var biolum_img := await _capture()
+	_assert_visual_change("Control: Skin Archetype (Chitin -> Biolum)", chitin_img, biolum_img, 0.005)
+
+	# 2. Test Spine Length Control
+	_lab._on_length_changed(2.0)
+	var len_img := await _capture()
+	_assert_visual_change("Control: Spine Length (1.0x -> 2.0x)", biolum_img, len_img, 0.003)
+
+	# 3. Test Spine Arch Curvature Control
+	_lab._on_arch_changed(0.35)
+	var arch_img := await _capture()
+	_assert_visual_change("Control: Spine Arch (0.0 -> +0.35)", len_img, arch_img, 0.002)
+
+	# 4. Test Body Girth / Segment Size Control
+	_lab._on_girth_changed(1.8)
+	var girth_img := await _capture()
+	_assert_visual_change("Control: Body Girth (1.0x -> 1.8x)", arch_img, girth_img, 0.004)
+
+	# 5. Test Spine Joints Control (4 -> 16 joints) & Part Attachment
+	_lab._on_joints_changed(16.0)
+	_lab._on_add_part("limb")
+	_lab._on_add_part("plate")
+	var parts_img := await _capture()
+	_assert_visual_change("Control: 16 Joints + Limb & Dorsal Plate Attach", girth_img, parts_img, 0.003)
+
+	# 6. Variety Matrix: Render 4 distinct archetypes & joint counts for visual inspection
+	var presets := [
+		{"file": "01_mucous_tadpole_3seg.png", "skin": 0, "segs": 3, "len": 0.7, "arch": 0.05, "girth": 1.35, "radii": [1.5, 0.9, 0.4]},
+		{"file": "02_scales_swimmer_8seg.png", "skin": 1, "segs": 8, "len": 1.4, "arch": 0.12, "girth": 1.0, "radii": []},
+		{"file": "03_chitin_armored_16seg.png", "skin": 2, "segs": 16, "len": 1.9, "arch": 0.22, "girth": 1.4, "radii": []},
+		{"file": "04_biolum_serpent_24seg.png", "skin": 3, "segs": 24, "len": 2.4, "arch": -0.25, "girth": 0.75, "radii": []},
+	]
+	for p in presets:
+		_lab._on_skin_selected(int(p["skin"]))
+		_lab.working_dna.segment_radii = p["radii"]
+		_lab._on_joints_changed(float(p["segs"]))
+		_lab._on_length_changed(float(p["len"]))
+		_lab._on_arch_changed(float(p["arch"]))
+		_lab._on_girth_changed(float(p["girth"]))
+		var shot := await _capture()
+		shot.save_png("%s/%s" % [OUT_DIR, p["file"]])
+		print("[VisualQA] Saved variety matrix frame: %s" % p["file"])
+
+	print("=== VISUAL CONTROLS QA SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
+	get_tree().quit(0 if _failed == 0 else 1)

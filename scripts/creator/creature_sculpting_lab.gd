@@ -11,6 +11,8 @@ extends Node3D
 @onready var symmetry_check: CheckButton = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/SymmetryCheck
 @onready var length_slider: HSlider = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/LengthSlider
 @onready var arch_slider: HSlider = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/ArchSlider
+@onready var joints_slider: HSlider = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/JointsSlider
+@onready var girth_slider: HSlider = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/GirthSlider
 @onready var parts_container: VBoxContainer = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/PartsVBox
 @onready var stats_label: RichTextLabel = $CanvasLayer/RootLayout/RightPanel/RightVBox/StatsRichText
 @onready var dna_code_input: LineEdit = $CanvasLayer/RootLayout/RightPanel/RightVBox/DnaCodeInput
@@ -23,6 +25,11 @@ var _last_mouse_pos: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	rig.preview_mode = true
+	var ped := get_node_or_null("StudioStage/Pedestal") as MeshInstance3D
+	if ped:
+		ped.material_override = PBRTextureFactory.make_pbr_standard_material(
+			"lab_pedestal", Color("#111b24"), Color("#243442"), 0.05, 0.55, 0.85, 5.0
+		)
 	working_dna = DNAStorage.active_player_dna.duplicate(true) if DNAStorage.active_player_dna else CreatureDNA.create_default()
 
 	species_input.text = working_dna.species_name
@@ -38,17 +45,16 @@ func _ready() -> void:
 			skin_option.selected = idx
 	skin_option.item_selected.connect(_on_skin_selected)
 
-	# Populate Spine Target Bones
-	var bone_labels := ["spine_0 (Head)", "spine_1 (Torso)", "spine_2 (Mid-Back)", "spine_3 (Tail)"]
-	for idx in range(bone_labels.size()):
-		bone_option.add_item(bone_labels[idx])
-		bone_option.set_item_metadata(idx, "spine_%d" % idx)
-	bone_option.selected = 1
+	_rebuild_bone_dropdown()
 
 	length_slider.value = working_dna.spine_length_scale
 	arch_slider.value = working_dna.spine_arch
+	joints_slider.value = working_dna.spine_segment_count
+	girth_slider.value = working_dna.body_girth_scale
 	length_slider.value_changed.connect(_on_length_changed)
 	arch_slider.value_changed.connect(_on_arch_changed)
+	joints_slider.value_changed.connect(_on_joints_changed)
+	girth_slider.value_changed.connect(_on_girth_changed)
 
 	# Populate Anatomical Part Buttons
 	for pid in CreatureDNA.PART_CATALOG.keys():
@@ -87,6 +93,28 @@ func _on_skin_selected(idx: int) -> void:
 func _on_length_changed(val: float) -> void:
 	working_dna.spine_length_scale = val
 	_apply_and_refresh("Spine length scale: %.2fx" % val)
+
+
+func _rebuild_bone_dropdown() -> void:
+	var prev_sel := bone_option.selected
+	bone_option.clear()
+	var segs := clampi(working_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
+	for idx in range(segs):
+		var tag := "Head" if idx == 0 else ("Tail" if idx == segs - 1 else "Segment %d" % idx)
+		bone_option.add_item("spine_%d (%s)" % [idx, tag])
+		bone_option.set_item_metadata(idx, "spine_%d" % idx)
+	bone_option.selected = clampi(prev_sel if prev_sel >= 0 else 1, 0, segs - 1)
+
+
+func _on_joints_changed(val: float) -> void:
+	working_dna.spine_segment_count = int(val)
+	_rebuild_bone_dropdown()
+	_apply_and_refresh("Spine joints: %d" % int(val))
+
+
+func _on_girth_changed(val: float) -> void:
+	working_dna.body_girth_scale = val
+	_apply_and_refresh("Body girth scale: %.2fx" % val)
 
 
 func _on_arch_changed(val: float) -> void:
