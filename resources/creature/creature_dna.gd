@@ -1,0 +1,273 @@
+class_name CreatureDNA
+extends Resource
+## Portable, deterministic genome resource for LUCA: Genesis to Cosmos.
+## Reconstructs the exact 3D CreatureRig, Skeleton3D BoneAttachment3D parts,
+## and PBR skin shader on any peer. Derived stats are never trusted from disk.
+
+const DNA_VERSION := 2
+const MIN_SPINE_SEGMENTS := 2
+const MAX_SPINE_SEGMENTS := 24
+
+const PART_CATALOG := {
+	"fin": {"name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
+	"limb": {"name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
+	"mandible": {"name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03},
+	"siphon": {"name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
+	"eye": {"name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
+	"plate": {"name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
+}
+
+const SKIN_CATALOG := {
+	"mucous": {
+		"name": "Mucous Membrane", "skin_mode": 0, "cost": 0,
+		"armor": 6.0, "friction": 0.12, "desiccation_res": 0.15,
+		"roughness": 0.14, "scale_density": 8.0, "biolum": 0.25,
+		"base_hex": "#1890ad", "highlight_hex": "#70e1f5", "biolum_hex": "#2cf5d8",
+	},
+	"scales": {
+		"name": "Overlapping Scales", "skin_mode": 1, "cost": 12,
+		"armor": 20.0, "friction": 0.28, "desiccation_res": 0.75,
+		"roughness": 0.34, "scale_density": 30.0, "biolum": 0.25,
+		"base_hex": "#146b66", "highlight_hex": "#52b8a8", "biolum_hex": "#2cf5d8",
+	},
+	"chitin": {
+		"name": "Segmented Chitin", "skin_mode": 2, "cost": 18,
+		"armor": 38.0, "friction": 0.42, "desiccation_res": 0.94,
+		"roughness": 0.26, "scale_density": 12.0, "biolum": 0.15,
+		"base_hex": "#5c2e14", "highlight_hex": "#c47a44", "biolum_hex": "#f59e0b",
+	},
+	"biolum": {
+		"name": "Bioluminescent Pores", "skin_mode": 3, "cost": 15,
+		"armor": 12.0, "friction": 0.18, "desiccation_res": 0.40,
+		"roughness": 0.22, "scale_density": 18.0, "biolum": 1.35,
+		"base_hex": "#121d47", "highlight_hex": "#334b8a", "biolum_hex": "#38bdf8",
+	},
+	"feathers": {
+		"name": "Plumed Feathers", "skin_mode": 4, "cost": 16,
+		"armor": 14.0, "friction": 0.22, "desiccation_res": 0.68,
+		"roughness": 0.56, "scale_density": 20.0, "biolum": 0.15,
+		"base_hex": "#7c2d12", "highlight_hex": "#e09f3e", "biolum_hex": "#fbbf24",
+	},
+}
+
+@export var dna_version: int = DNA_VERSION
+@export var species_name: String = "Proto-LUCA"
+@export var creator_id: String = "local_player"
+@export var genome_hash: String = ""
+@export var parent_hashes: PackedStringArray = PackedStringArray()
+
+@export_group("Morphology")
+@export_range(2, 24) var spine_segment_count: int = 4
+@export_range(0.5, 2.5) var spine_length_scale: float = 1.0
+@export_range(-0.45, 0.45) var spine_arch: float = 0.0
+@export_range(0.4, 2.2) var body_girth_scale: float = 1.0
+## Optional per-segment radius multipliers (0.35..2.5) for sculpted heads, waists, and tails
+@export var segment_radii: Array = []
+## Array of Dictionaries: {part_id, bone_name, offset: [x,y,z], rot_deg: [x,y,z], scale: float, side: int}
+@export var parts: Array = []
+
+@export_group("Integument")
+@export var skin_archetype: String = "scales"
+@export var base_color_hex: String = "#0284c7"
+@export var highlight_color_hex: String = "#7dd3fc"
+@export var biolum_color_hex: String = "#38bdf8"
+
+
+static func create_default() -> CreatureDNA:
+	var dna := CreatureDNA.new()
+	dna.species_name = "Benthic Pioneer"
+	dna.skin_archetype = "scales"
+	dna.apply_skin_defaults("scales")
+	dna.parts = [
+		{"part_id": "eye", "bone_name": "spine_0", "offset": [0.22, 0.16, 0.28], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": 1},
+		{"part_id": "eye", "bone_name": "spine_0", "offset": [-0.22, 0.16, 0.28], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": -1},
+		{"part_id": "siphon", "bone_name": "spine_0", "offset": [0.0, 0.02, 0.42], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": 0},
+		{"part_id": "fin", "bone_name": "spine_1", "offset": [0.42, 0.0, 0.0], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": 1},
+		{"part_id": "fin", "bone_name": "spine_1", "offset": [-0.42, 0.0, 0.0], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": -1},
+	]
+	dna.recompute_hash()
+	return dna
+
+
+func apply_skin_defaults(archetype_id: String) -> void:
+	if not SKIN_CATALOG.has(archetype_id):
+		return
+	skin_archetype = archetype_id
+	var s: Dictionary = SKIN_CATALOG[archetype_id]
+	base_color_hex = str(s.get("base_hex", "#146b66"))
+	highlight_color_hex = str(s.get("highlight_hex", "#52b8a8"))
+	biolum_color_hex = str(s.get("biolum_hex", "#2cf5d8"))
+
+
+func compute_derived_stats() -> Dictionary:
+	var skin: Dictionary = SKIN_CATALOG.get(skin_archetype, SKIN_CATALOG["mucous"])
+	var thrust := 20.0
+	var grip := 8.0
+	var armor: float = float(skin.get("armor", 6.0))
+	var bite := 5.0
+	var social := 10.0
+	var total_ep: int = int(skin.get("cost", 0))
+	var drag: float = float(skin.get("friction", 0.2))
+	var com_bias := 0.0
+
+	for p in parts:
+		var pid: String = p.get("part_id", "")
+		if not PART_CATALOG.has(pid):
+			continue
+		var def: Dictionary = PART_CATALOG[pid]
+		thrust += float(def.get("thrust", 0.0))
+		grip += float(def.get("grip", 0.0))
+		armor += float(def.get("armor", 0.0))
+		bite += float(def.get("bite", 0.0))
+		social += float(def.get("social", 0.0))
+		drag += float(def.get("drag", 0.0))
+		total_ep += int(def.get("cost", 0))
+		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
+		if off.size() >= 1:
+			com_bias += float(off[0])
+
+	var water_speed_mult := clampf(1.15 - maxf(0.05, drag) * 0.65, 0.55, 1.35)
+	var land_speed_mult: float = clampf(0.38 + (grip / 52.0) + float(skin.get("friction", 0.2)) * 0.4, 0.4, 1.45)
+
+	return {
+		"thrust": maxf(10.0, thrust),
+		"grip": maxf(5.0, grip),
+		"armor": clampf(armor, 0.0, 88.0),
+		"bite": maxf(5.0, bite),
+		"social": maxf(0.0, social),
+		"desiccation_resistance": float(skin.get("desiccation_res", 0.15)),
+		"ep_cost": total_ep,
+		"water_speed_mult": water_speed_mult,
+		"land_speed_mult": land_speed_mult,
+		"com_asymmetry": absf(com_bias),
+		"terrestrial_viable": grip >= 24.0 and float(skin.get("desiccation_res", 0.15)) >= 0.70,
+	}
+
+
+func _canonical_segment_radii() -> Array:
+	var count := clampi(int(spine_segment_count), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	var out: Array = []
+	for i in range(count):
+		var val := 1.0
+		if i < segment_radii.size():
+			val = clampf(float(segment_radii[i]), 0.35, 2.5)
+		out.append(snappedf(val, 0.01))
+	return out
+
+
+func get_segment_radius_mult(t: float) -> float:
+	var count := clampi(int(spine_segment_count), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	if segment_radii.is_empty():
+		return 1.0
+	var f_idx := clampf(t, 0.0, 1.0) * float(count - 1)
+	var i0 := int(floor(f_idx))
+	var i1 := mini(count - 1, i0 + 1)
+	var frac := f_idx - float(i0)
+	var r0 := clampf(float(segment_radii[i0]) if i0 < segment_radii.size() else 1.0, 0.35, 2.5)
+	var r1 := clampf(float(segment_radii[i1]) if i1 < segment_radii.size() else 1.0, 0.35, 2.5)
+	return lerpf(r0, r1, frac)
+
+
+func _canonical_parts() -> Array:
+	var norm: Array = []
+	for p in parts:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
+		var rot: Array = p.get("rot_deg", [0.0, 0.0, 0.0])
+		norm.append({
+			"bone_name": str(p.get("bone_name", "spine_1")),
+			"offset": [
+				snappedf(float(off[0]) if off.size() > 0 else 0.0, 0.001),
+				snappedf(float(off[1]) if off.size() > 1 else 0.0, 0.001),
+				snappedf(float(off[2]) if off.size() > 2 else 0.0, 0.001),
+			],
+			"part_id": str(p.get("part_id", "fin")),
+			"rot_deg": [
+				snappedf(float(rot[0]) if rot.size() > 0 else 0.0, 0.01),
+				snappedf(float(rot[1]) if rot.size() > 1 else 0.0, 0.01),
+				snappedf(float(rot[2]) if rot.size() > 2 else 0.0, 0.01),
+			],
+			"color_hex": str(p.get("color_hex", "")),
+			"scale": snappedf(float(p.get("scale", 1.0)), 0.01),
+			"side": int(p.get("side", 0)),
+		})
+	return norm
+
+
+func to_canonical_dict() -> Dictionary:
+	return {
+		"dna_version": int(dna_version),
+		"species_name": str(species_name),
+		"creator_id": str(creator_id),
+		"parent_hashes": Array(parent_hashes),
+		"spine_segment_count": clampi(int(spine_segment_count), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS),
+		"spine_length_scale": snappedf(clampf(float(spine_length_scale), 0.5, 2.5), 0.01),
+		"spine_arch": snappedf(clampf(float(spine_arch), -0.45, 0.45), 0.01),
+		"body_girth_scale": snappedf(clampf(float(body_girth_scale), 0.4, 2.2), 0.01),
+		"segment_radii": _canonical_segment_radii(),
+		"skin_archetype": str(skin_archetype),
+		"base_color_hex": str(base_color_hex),
+		"highlight_color_hex": str(highlight_color_hex),
+		"biolum_color_hex": str(biolum_color_hex),
+		"parts": _canonical_parts(),
+	}
+
+
+func recompute_hash() -> String:
+	var canonical := JSON.stringify(to_canonical_dict(), "", true)
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(canonical.to_utf8_buffer())
+	genome_hash = ctx.finish().hex_encode()
+	return genome_hash
+
+
+func to_dict() -> Dictionary:
+	recompute_hash()
+	var d := to_canonical_dict()
+	d["genome_hash"] = genome_hash
+	return d
+
+
+static func from_dict(d: Dictionary) -> CreatureDNA:
+	var dna := CreatureDNA.new()
+	dna.dna_version = int(d.get("dna_version", DNA_VERSION))
+	dna.species_name = str(d.get("species_name", "Imported Organism"))
+	dna.creator_id = str(d.get("creator_id", "unknown"))
+	var ph: Array = d.get("parent_hashes", [])
+	dna.parent_hashes = PackedStringArray(ph)
+	dna.spine_segment_count = clampi(int(d.get("spine_segment_count", 4)), MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	dna.spine_length_scale = clampf(float(d.get("spine_length_scale", 1.0)), 0.5, 2.5)
+	dna.spine_arch = clampf(float(d.get("spine_arch", 0.0)), -0.45, 0.45)
+	dna.body_girth_scale = clampf(float(d.get("body_girth_scale", 1.0)), 0.4, 2.2)
+	var raw_radii = d.get("segment_radii", [])
+	dna.segment_radii = raw_radii.duplicate(true) if typeof(raw_radii) == TYPE_ARRAY else []
+	dna.skin_archetype = str(d.get("skin_archetype", "scales"))
+	if not SKIN_CATALOG.has(dna.skin_archetype):
+		dna.skin_archetype = "scales"
+	dna.base_color_hex = str(d.get("base_color_hex", SKIN_CATALOG[dna.skin_archetype]["base_hex"]))
+	dna.highlight_color_hex = str(d.get("highlight_color_hex", SKIN_CATALOG[dna.skin_archetype]["highlight_hex"]))
+	dna.biolum_color_hex = str(d.get("biolum_color_hex", SKIN_CATALOG[dna.skin_archetype]["biolum_hex"]))
+	var raw_parts = d.get("parts", [])
+	dna.parts = raw_parts.duplicate(true) if typeof(raw_parts) == TYPE_ARRAY else []
+	dna.recompute_hash()
+	return dna
+
+
+func to_base64_code() -> String:
+	var raw := JSON.stringify(to_dict()).to_utf8_buffer()
+	return "LUCA1:" + Marshalls.raw_to_base64(raw)
+
+
+static func from_base64_code(code: String) -> CreatureDNA:
+	var cleaned := code.strip_edges()
+	if cleaned.begins_with("LUCA1:"):
+		cleaned = cleaned.substr(6)
+	var raw := Marshalls.base64_to_raw(cleaned)
+	if raw.is_empty():
+		return null
+	var parsed = JSON.parse_string(raw.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return null
+	return CreatureDNA.from_dict(parsed)

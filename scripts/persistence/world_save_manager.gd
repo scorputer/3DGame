@@ -1,0 +1,120 @@
+extends Node
+## Minecraft-style persistent local world save manager.
+## Stores each world in user://worlds/<world_id>/ with clean JSON separation
+## so any solo world can be hosted P2P or migrated to a dedicated server later.
+
+const WORLDS_ROOT := "user://worlds"
+
+var active_world_id: String = ""
+var active_world_meta: Dictionary = {}
+var active_ruleset: EcologyRuleset = null
+
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(WORLDS_ROOT)
+
+
+func list_saved_worlds() -> Array[Dictionary]:
+	var worlds: Array[Dictionary] = []
+	var dir := DirAccess.open(WORLDS_ROOT)
+	if dir == null:
+		return worlds
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if dir.current_is_dir() and not entry.begins_with("."):
+			var meta_path := "%s/%s/world_meta.json" % [WORLDS_ROOT, entry]
+			var meta := _read_json(meta_path)
+			if not meta.is_empty():
+				worlds.append(meta)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	return worlds
+
+
+func create_world(world_name: String, preset_path: String, seed_val: int = 0) -> String:
+	var clean_id := world_name.strip_edges().to_lower().replace(" ", "_")
+	if clean_id.is_empty():
+		clean_id = "luca_world_%d" % Time.get_unix_time_from_system()
+	var world_dir := "%s/%s" % [WORLDS_ROOT, clean_id]
+	DirAccess.make_dir_recursive_absolute(world_dir + "/biomes")
+	DirAccess.make_dir_recursive_absolute(world_dir + "/players")
+
+	var ruleset := load(preset_path) as EcologyRuleset
+	if ruleset == null:
+		ruleset = load("res://resources/ecology/coevolutionary_web.tres") as EcologyRuleset
+
+	var actual_seed := seed_val if seed_val != 0 else randi()
+	var meta := {
+		"world_id": clean_id,
+		"world_name": world_name,
+		"seed": actual_seed,
+		"epoch": "Hadean_Devonian_Transition",
+		"created_utc": Time.get_datetime_string_from_system(true),
+		"last_saved_utc": Time.get_datetime_string_from_system(true),
+		"atmosphere": {
+			"o2_pct": 19.5,
+			"co2_pct": 0.4,
+			"temp_c": 27.0,
+		},
+		"ecology_preset_path": preset_path,
+		"ecology_rules": ruleset.to_dict(),
+	}
+
+	_write_json(world_dir + "/world_meta.json", meta)
+	_write_json(world_dir + "/species_registry.json", {"species": []})
+	_write_json(world_dir + "/biomes/chunk_0_0.json", {
+		"chunk": [0, 0],
+		"nutrient_nodes": 24,
+		"stromatolite_density": 0.75,
+	})
+
+	active_world_id = clean_id
+	active_world_meta = meta
+	active_ruleset = ruleset
+	return clean_id
+
+
+func load_world(world_id: String) -> bool:
+	var meta_path := "%s/%s/world_meta.json" % [WORLDS_ROOT, world_id]
+	var meta := _read_json(meta_path)
+	if meta.is_empty():
+		return false
+	active_world_id = world_id
+	active_world_meta = meta
+	var preset_path: String = meta.get("ecology_preset_path", "res://resources/ecology/coevolutionary_web.tres")
+	active_ruleset = load(preset_path) as EcologyRuleset
+	return true
+
+
+func save_player_state(peer_key: String, state_dict: Dictionary) -> void:
+	if active_world_id.is_empty():
+		return
+	var p_path := "%s/%s/players/%s.json" % [WORLDS_ROOT, active_world_id, peer_key]
+	_write_json(p_path, state_dict)
+	active_world_meta["last_saved_utc"] = Time.get_datetime_string_from_system(true)
+	_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
+
+
+func load_player_state(peer_key: String) -> Dictionary:
+	if active_world_id.is_empty():
+		return {}
+	return _read_json("%s/%s/players/%s.json" % [WORLDS_ROOT, active_world_id, peer_key])
+
+
+func _write_json(path: String, data: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data, "	"))
+		f.close()
+
+
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}

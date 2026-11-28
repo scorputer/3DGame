@@ -1,0 +1,70 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/main/main_menu.gd" id="1_menu"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PanelContainer" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterContainer/PanelContainer"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+text = "LUCA: Genesis to Cosmos — v1.0.1-alpha (Godot 4.7.2)"
+horizontal_alignment = 1
+
+[node name="SculptLabButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+text = "Open 3D Creature Sculpting Lab (Portable DNA)"
+
+[node name="WorldNameInput" type="LineEdit" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+placeholder_text = "World Name (e.g. Devonian_Sanctuary)"
+
+[node name="PresetOption" type="OptionButton" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+
+[node name="HostButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+text = "Create & Host World (LAN P2P Listen-Server)"
+
+[node name="JoinRow" type="HBoxContainer" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+
+[node name="IpInput" type="LineEdit" parent="CenterContainer/PanelContainer/VBox/JoinRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "127.0.0.1"
+placeholder_text = "Host IP Address"
+
+[node name="JoinButton" type="Button" parent="CenterContainer/PanelContainer/VBox/JoinRow"]
+layout_mode = 2
+text = "Join LAN World"
+
+[node name="StatusLabel" type="Label" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+text = "Ready."
+horizontal_alignment = 1
+
+[connection signal="pressed" from="CenterContainer/PanelContainer/VBox/SculptLabButton" to="." method="_on_sculpt_lab_pressed"]
+[connection signal="pressed" from="CenterContainer/PanelContainer/VBox/HostButton" to="." method="_on_host_pressed"]
+[connection signal="pressed" from="CenterContainer/PanelContainer/VBox/JoinRow/JoinButton" to="." method="_on_join_pressed"]

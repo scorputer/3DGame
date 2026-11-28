@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BiomeProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/biomes/biome_profile.gd" id="1_bp"]
+
+[resource]
+script = ExtResource("1_bp")
+biome_id = "devonian_tidal_shore"
+display_name = "Devonian Tidal Shoreline"
+epoch_label = "Devonian (385 MYA)"
+water_level_y = 0.25
+gravity_m_s2 = 9.81
+o2_pct = 19.5
+co2_pct = 0.4
+temperature_c = 27.0
+atp_recovery_mult = 1.05
+cooksonia_flora_count = 120
+stromatolite_dome_count = 24
+nutrient_spore_count = 20
+geyser_count = 3
+ai_creature_count = 6
