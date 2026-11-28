@@ -51,7 +51,7 @@ func _ready() -> void:
 		skin_option.set_item_metadata(idx, k)
 		if k == working_dna.skin_archetype:
 			skin_option.selected = idx
-	# QA negative control: temporarily disconnect the skin selection handler.
+	skin_option.item_selected.connect(_on_skin_selected)
 
 	_rebuild_bone_dropdown()
 

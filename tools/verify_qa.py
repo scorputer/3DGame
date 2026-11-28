@@ -11,6 +11,31 @@ ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("GODOT_BIN", "godot")
 ENGINE_ERROR = re.compile(r"^\s*(?:SCRIPT ERROR|SHADER ERROR|ERROR):", re.M)
 
+# Every file must come from this invocation, including both sides of the UI check.
+EXPECTED_CAPTURES = {
+    "creator_matrix": (
+        "00_baseline_scales", "chitin_after_input", "01_mucous_tadpole_3seg",
+        "02_scales_swimmer_8seg", "03_chitin_armored_16seg",
+        "04_biolum_serpent_24seg", "05_feathers_glider_10seg",
+    ),
+    "biome_bench": (
+        "01_creature_macro_closeup", "02_devonian_shoreline_wide",
+        "03_underwater_reef_mood", "04_dry_mudflat_cooksonia",
+        "05_hydrothermal_geyser_closeup",
+    ),
+}
+
+
+def missing_captures(output):
+    """Return evidence paths absent from the per-run output directory."""
+    missing = []
+    for directory, names in EXPECTED_CAPTURES.items():
+        for name in names:
+            path = output / directory / f"{name}.png"
+            if not path.is_file() or path.stat().st_size == 0:
+                missing.append(path)
+    return missing
+
 
 def run(name, command, output, env, summary=None):
     """A Godot script error can leave the process exit code at zero."""
@@ -51,7 +76,11 @@ def main():
         "unit", [GODOT, "--headless", "res://tests/run_tests.tscn"],
         output, env, r"=== SUMMARY: [1-9]\d* passed, 0 failed ===",
     )
-    passed = units
+    # Launch through project.godot so a broken player entry scene fails CI.
+    startup = run(
+        "startup", [GODOT, "--headless", "--quit-after", "5"], output, env,
+    )
+    passed = units and startup
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
@@ -63,7 +92,10 @@ def main():
         ok = run(name, command, output, env,
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
-    return 0 if passed else 1
+    missing = missing_captures(output)
+    for path in missing:
+        print(f"Missing required capture: {path}", file=sys.stderr)
+    return 0 if passed and not missing else 1
 
 
 if __name__ == "__main__":

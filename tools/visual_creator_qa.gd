@@ -1,8 +1,5 @@
 extends Node
-## Automated Visual QA & Control-Effect Verification Suite for the 3D Creature Sculpting Lab.
-## Drives every UI control programmatically, captures rendered frames before & after,
-## asserts measurable pixel differences (proving controls visibly affect the 3D render),
-## and exports a variety matrix of textures & shapes (3..24 joints) to user://qa_screenshots/creator_matrix/.
+## Exercise the skin menu, compare creature renders and export the preset matrix.
 
 var output_dir: String
 

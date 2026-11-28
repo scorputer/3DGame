@@ -1,8 +1,5 @@
 extends Node3D
-## Automated Visual QA Screenshot Capture Bench for Biome Elements.
-## Captures reproducible PNG screenshots of all Devonian biome stages & interactive props
-## into user://qa_screenshots/biome_bench/ and ./qa_screenshots/biome_bench/,
-## asserts measurable camera-view contrast & distinctness, and exits cleanly.
+## Capture five biome views and check each for contrast and camera movement.
 
 @onready var qa_cam: Camera3D = $QACamera
 @onready var status_lbl: Label = $CanvasLayer/StatusLabel
