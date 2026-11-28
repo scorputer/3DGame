@@ -1,0 +1,202 @@
+class_name CreatureDNA
+extends Resource
+## Portable, deterministic genome resource for LUCA: Genesis to Cosmos.
+## Reconstructs the exact 3D CreatureRig, Skeleton3D BoneAttachment3D parts,
+## and PBR skin shader on any peer. Derived stats are never trusted from disk.
+
+const DNA_VERSION := 1
+
+const PART_CATALOG := {
+	"fin": {"name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
+	"limb": {"name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
+	"mandible": {"name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03},
+	"siphon": {"name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
+	"eye": {"name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
+	"plate": {"name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
+}
+
+const SKIN_CATALOG := {
+	"mucous": {
+		"name": "Mucous Membrane", "cost": 0, "armor": 6.0, "friction": 0.12, "desiccation_res": 0.05,
+		"roughness": 0.14, "biolum": 0.25, "scale_density": 8.0,
+		"base_hex": "#16a39a", "highlight_hex": "#5eead4", "biolum_hex": "#2cf5d8",
+	},
+	"scales": {
+		"name": "Overlapping Scales", "cost": 15, "armor": 24.0, "friction": 0.28, "desiccation_res": 0.75,
+		"roughness": 0.36, "biolum": 0.30, "scale_density": 16.0,
+		"base_hex": "#0284c7", "highlight_hex": "#7dd3fc", "biolum_hex": "#38bdf8",
+	},
+	"chitin": {
+		"name": "Segmented Chitin", "cost": 25, "armor": 48.0, "friction": 0.60, "desiccation_res": 0.95,
+		"roughness": 0.58, "biolum": 0.10, "scale_density": 10.0,
+		"base_hex": "#b45309", "highlight_hex": "#fbbf24", "biolum_hex": "#f59e0b",
+	},
+	"biolum": {
+		"name": "Bioluminescent Pores", "cost": 20, "armor": 14.0, "friction": 0.18, "desiccation_res": 0.35,
+		"roughness": 0.22, "biolum": 1.35, "scale_density": 14.0,
+		"base_hex": "#312e81", "highlight_hex": "#c084fc", "biolum_hex": "#e879f9",
+	},
+}
+
+@export var dna_version: int = DNA_VERSION
+@export var species_name: String = "Proto-LUCA"
+@export var creator_id: String = "local_player"
+@export var genome_hash: String = ""
+@export var parent_hashes: PackedStringArray = PackedStringArray()
+
+@export_group("Morphology")
+@export var spine_segment_count: int = 4
+@export_range(0.7, 1.8) var spine_length_scale: float = 1.0
+@export_range(-0.35, 0.35) var spine_arch: float = 0.0
+## Array of Dictionaries: {part_id, bone_name, offset: [x,y,z], rot_deg: [x,y,z], scale: float, side: int}
+@export var parts: Array = []
+
+@export_group("Integument")
+@export var skin_archetype: String = "scales"
+@export var base_color_hex: String = "#0284c7"
+@export var highlight_color_hex: String = "#7dd3fc"
+@export var biolum_color_hex: String = "#38bdf8"
+
+
+static func create_default() -> CreatureDNA:
+	var dna := CreatureDNA.new()
+	dna.species_name = "Benthic Pioneer"
+	dna.skin_archetype = "scales"
+	dna.apply_skin_defaults("scales")
+	dna.parts = [
+		{"part_id": "eye", "bone_name": "spine_0", "offset": [0.22, 0.16, 0.28], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": 1},
+		{"part_id": "eye", "bone_name": "spine_0", "offset": [-0.22, 0.16, 0.28], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": -1},
+		{"part_id": "siphon", "bone_name": "spine_0", "offset": [0.0, 0.02, 0.42], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": 0},
+		{"part_id": "fin", "bone_name": "spine_1", "offset": [0.42, 0.0, 0.0], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": 1},
+		{"part_id": "fin", "bone_name": "spine_1", "offset": [-0.42, 0.0, 0.0], "rot_deg": [0.0, 0.0, 0.0], "scale": 1.0, "side": -1},
+	]
+	dna.recompute_hash()
+	return dna
+
+
+func apply_skin_defaults(archetype_id: String) -> void:
+	if not SKIN_CATALOG.has(archetype_id):
+		return
+	skin_archetype = archetype_id
+	var s: Dictionary = SKIN_CATALOG[archetype_id]
+	base_color_hex = s["base_hex"]
+	highlight_color_hex = s["highlight_hex"]
+	biolum_color_hex = s["biolum_hex"]
+
+
+func compute_derived_stats() -> Dictionary:
+	var skin: Dictionary = SKIN_CATALOG.get(skin_archetype, SKIN_CATALOG["mucous"])
+	var thrust := 20.0
+	var grip := 8.0
+	var armor: float = skin["armor"]
+	var bite := 5.0
+	var social := 10.0
+	var total_ep: int = int(skin["cost"])
+	var drag: float = float(skin["friction"])
+	var com_bias := 0.0
+
+	for p in parts:
+		var pid: String = p.get("part_id", "")
+		if not PART_CATALOG.has(pid):
+			continue
+		var def: Dictionary = PART_CATALOG[pid]
+		thrust += float(def["thrust"])
+		grip += float(def["grip"])
+		armor += float(def["armor"])
+		bite += float(def["bite"])
+		social += float(def["social"])
+		drag += float(def["drag"])
+		total_ep += int(def["cost"])
+		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
+		if off.size() >= 1:
+			com_bias += float(off[0])
+
+	var water_speed_mult := clampf(1.15 - maxf(0.05, drag) * 0.65, 0.55, 1.35)
+	var land_speed_mult := clampf(0.38 + (grip / 52.0) + float(skin["friction"]) * 0.4, 0.4, 1.45)
+
+	return {
+		"thrust": maxf(10.0, thrust),
+		"grip": maxf(5.0, grip),
+		"armor": clampf(armor, 0.0, 88.0),
+		"bite": maxf(5.0, bite),
+		"social": maxf(0.0, social),
+		"desiccation_resistance": float(skin["desiccation_res"]),
+		"ep_cost": total_ep,
+		"water_speed_mult": water_speed_mult,
+		"land_speed_mult": land_speed_mult,
+		"com_asymmetry": absf(com_bias),
+		"terrestrial_viable": grip >= 24.0 and float(skin["desiccation_res"]) >= 0.70,
+	}
+
+
+func to_canonical_dict() -> Dictionary:
+	return {
+		"dna_version": dna_version,
+		"species_name": species_name,
+		"creator_id": creator_id,
+		"parent_hashes": Array(parent_hashes),
+		"spine_segment_count": spine_segment_count,
+		"spine_length_scale": snappedf(spine_length_scale, 0.01),
+		"spine_arch": snappedf(spine_arch, 0.01),
+		"skin_archetype": skin_archetype,
+		"base_color_hex": base_color_hex,
+		"highlight_color_hex": highlight_color_hex,
+		"biolum_color_hex": biolum_color_hex,
+		"parts": parts,
+	}
+
+
+func recompute_hash() -> String:
+	var canonical := JSON.stringify(to_canonical_dict(), "", true)
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(canonical.to_utf8_buffer())
+	genome_hash = ctx.finish().hex_encode()
+	return genome_hash
+
+
+func to_dict() -> Dictionary:
+	recompute_hash()
+	var d := to_canonical_dict()
+	d["genome_hash"] = genome_hash
+	return d
+
+
+static func from_dict(d: Dictionary) -> CreatureDNA:
+	var dna := CreatureDNA.new()
+	dna.dna_version = int(d.get("dna_version", DNA_VERSION))
+	dna.species_name = str(d.get("species_name", "Imported Organism"))
+	dna.creator_id = str(d.get("creator_id", "unknown"))
+	var ph: Array = d.get("parent_hashes", [])
+	dna.parent_hashes = PackedStringArray(ph)
+	dna.spine_segment_count = clampi(int(d.get("spine_segment_count", 4)), 3, 6)
+	dna.spine_length_scale = clampf(float(d.get("spine_length_scale", 1.0)), 0.7, 1.8)
+	dna.spine_arch = clampf(float(d.get("spine_arch", 0.0)), -0.35, 0.35)
+	dna.skin_archetype = str(d.get("skin_archetype", "scales"))
+	if not SKIN_CATALOG.has(dna.skin_archetype):
+		dna.skin_archetype = "scales"
+	dna.base_color_hex = str(d.get("base_color_hex", SKIN_CATALOG[dna.skin_archetype]["base_hex"]))
+	dna.highlight_color_hex = str(d.get("highlight_color_hex", SKIN_CATALOG[dna.skin_archetype]["highlight_hex"]))
+	dna.biolum_color_hex = str(d.get("biolum_color_hex", SKIN_CATALOG[dna.skin_archetype]["biolum_hex"]))
+	var raw_parts = d.get("parts", [])
+	dna.parts = raw_parts.duplicate(true) if typeof(raw_parts) == TYPE_ARRAY else []
+	dna.recompute_hash()
+	return dna
+
+
+func to_base64_code() -> String:
+	var raw := JSON.stringify(to_dict()).to_utf8_buffer()
+	return "LUCA1:" + Marshalls.raw_to_base64(raw)
+
+
+static func from_base64_code(code: String) -> CreatureDNA:
+	var cleaned := code.strip_edges()
+	if cleaned.begins_with("LUCA1:"):
+		cleaned = cleaned.substr(6)
+	var raw := Marshalls.base64_to_raw(cleaned)
+	if raw.is_empty():
+		return null
+	var parsed = JSON.parse_string(raw.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return null
+	return CreatureDNA.from_dict(parsed)

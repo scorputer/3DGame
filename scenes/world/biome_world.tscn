@@ -1,0 +1,138 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/biome_world.gd" id="1_world"]
+[ext_resource type="Script" path="res://modules/biomes/devonian_tidal_shore.gd" id="2_shore"]
+[ext_resource type="Script" path="res://modules/audio/bio_acoustic_synth.gd" id="3_audio"]
+[ext_resource type="Script" path="res://modules/ux/diegetic_hud.gd" id="4_hud"]
+[ext_resource type="Script" path="res://modules/ux/tutorial_director.gd" id="5_tut"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.05, 0.19, 0.34, 1)
+sky_horizon_color = Color(0.26, 0.52, 0.66, 1)
+sun_angle_max = 28.0
+
+[sub_resource type="Sky" id="Sky_env"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_world"]
+background_mode = 2
+sky = SubResource("Sky_env")
+tonemap_mode = 3
+ssao_enabled = true
+ssao_radius = 1.4
+ssao_intensity = 1.8
+glow_enabled = true
+glow_intensity = 0.75
+glow_bloom = 0.2
+fog_enabled = true
+fog_light_color = Color(0.11, 0.3, 0.44, 1)
+fog_density = 0.011
+
+[node name="BiomeWorld" type="Node3D"]
+script = ExtResource("1_world")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_world")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 16, 0)
+light_energy = 1.35
+shadow_enabled = true
+
+[node name="DevonianTidalShore" type="Node3D" parent="."]
+script = ExtResource("2_shore")
+
+[node name="TutorialDirector" type="Node3D" parent="."]
+script = ExtResource("5_tut")
+
+[node name="BioAcousticSynth" type="Node" parent="."]
+script = ExtResource("3_audio")
+
+[node name="WorldEntities" type="Node3D" parent="."]
+
+[node name="Players" type="Node3D" parent="."]
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="."]
+_spawnable_scenes = PackedStringArray("res://scenes/creature/creature_rig.tscn")
+spawn_path = NodePath("../Players")
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="HudPanel" type="HBoxContainer" parent="CanvasLayer"]
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 1240.0
+offset_bottom = 48.0
+theme_override_constants/separation = 12
+
+[node name="StatusLabel" type="Label" parent="CanvasLayer/HudPanel"]
+layout_mode = 2
+text = "World: Initializing..."
+
+[node name="LabButton" type="Button" parent="CanvasLayer/HudPanel"]
+layout_mode = 2
+text = "3D Creature Lab"
+
+[node name="SaveButton" type="Button" parent="CanvasLayer/HudPanel"]
+layout_mode = 2
+text = "Save World"
+
+[node name="DiegeticHUD" type="Control" parent="CanvasLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_hud")
+
+[node name="TopBar" type="VBoxContainer" parent="CanvasLayer/DiegeticHUD"]
+offset_left = 16.0
+offset_top = 56.0
+offset_right = 920.0
+offset_bottom = 132.0
+
+[node name="QuestPanel" type="PanelContainer" parent="CanvasLayer/DiegeticHUD/TopBar"]
+layout_mode = 2
+
+[node name="QuestHBox" type="HBoxContainer" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="QuestLabel" type="Label" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel/QuestHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Initializing adaptive guide..."
+
+[node name="GuideButton" type="Button" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel/QuestHBox"]
+layout_mode = 2
+text = "? Guide"
+
+[node name="SkipButton" type="Button" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel/QuestHBox"]
+layout_mode = 2
+text = "Skip"
+
+[node name="VitalsPanel" type="PanelContainer" parent="CanvasLayer/DiegeticHUD/TopBar"]
+layout_mode = 2
+
+[node name="VitalsLabel" type="Label" parent="CanvasLayer/DiegeticHUD/TopBar/VitalsPanel"]
+layout_mode = 2
+text = "HP: 100% | Hydration: 100% | ATP: 100% | EP: 50"
+
+[node name="BottomBar" type="PanelContainer" parent="CanvasLayer/DiegeticHUD"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -48.0
+offset_right = -16.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="ToastLabel" type="Label" parent="CanvasLayer/DiegeticHUD/BottomBar"]
+layout_mode = 2
+text = "WASD: Move | Space: Sprint | C: Social Call | F: Bio-Flash"

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EcologyRuleset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://resources/ecology/ecology_ruleset.gd" id="1_eco"]
+
+[resource]
+script = ExtResource("1_eco")
+preset_id = "coevolutionary_web"
+display_name = "Co-Evolutionary Web (Balanced)"
+mode = 1
+description = "Balanced ecosystem where predation and mutualistic symbiosis compete on equal footing."
+nutrient_abundance = 1.0
+metabolic_drain_mult = 1.0
+desiccation_rate_mult = 1.0
+lethal_starvation = true
+allow_predatory_extraction = true
+allow_cooperative_symbiosis = true
+speciation_ep_bonus_mult = 1.5
+zero_punishment_sandbox = false
