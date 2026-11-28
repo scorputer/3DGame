@@ -5,18 +5,16 @@ extends Node
 ## and exports a variety matrix of textures & shapes (3..24 joints) to user://qa_screenshots/creator_matrix/.
 
 const OUT_DIR := "user://qa_screenshots/creator_matrix"
-const LAB_SCENE := preload("res://scenes/creator/creature_sculpting_lab.tscn")
 
-var _lab: Node3D = null
+@onready var _lab: Node3D = $CreatureSculptingLab
+
 var _passed: int = 0
 var _failed: int = 0
 
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	_lab = LAB_SCENE.instantiate()
-	add_child(_lab)
-	_run_visual_controls_suite()
+	call_deferred("_run_visual_controls_suite")
 
 
 func _wait_frames(n: int = 3) -> void:
@@ -36,7 +34,6 @@ func _pixel_diff_ratio(a: Image, b: Image) -> float:
 	var h := a.get_height()
 	var changed := 0
 	var sampled := 0
-	# Stride by 4px for fast deterministic pixel-diffing
 	for y in range(0, h, 4):
 		for x in range(0, w, 4):
 			sampled += 1
@@ -62,10 +59,17 @@ func _run_visual_controls_suite() -> void:
 	print("=== LUCA Visual Controls & Variety Matrix QA ===")
 	await _wait_frames(6)
 
+	if _lab == null or _lab.working_dna == null or _lab.skin_option == null:
+		printerr("[VisualQA FATAL] CreatureSculptingLab did not initialize cleanly (lab=%s, dna=%s, skin_option=%s)" % [
+			str(_lab), str(_lab.working_dna if _lab else null), str(_lab.skin_option if _lab else null)
+		])
+		get_tree().quit(1)
+		return
+
 	var base_img := await _capture()
 	base_img.save_png(OUT_DIR + "/00_baseline_scales.png")
 
-	# 1. Test Skin PBR Archetype Control (Scales -> Chitin -> Biolum -> Mucous)
+	# 1. Test Skin PBR Archetype Control (Scales -> Chitin -> Biolum)
 	_lab._on_skin_selected(2) # Chitin
 	var chitin_img := await _capture()
 	_assert_visual_change("Control: Skin Archetype (Scales -> Chitin)", base_img, chitin_img, 0.005)
