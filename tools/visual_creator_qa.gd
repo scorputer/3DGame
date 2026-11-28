@@ -4,7 +4,7 @@ extends Node
 ## asserts measurable pixel differences (proving controls visibly affect the 3D render),
 ## and exports a variety matrix of textures & shapes (3..24 joints) to user://qa_screenshots/creator_matrix/.
 
-@onready var OUT_DIR: String = ProjectSettings.globalize_path("res://project.godot").get_base_dir().path_join("qa_screenshots/creator_matrix")
+var output_dir: String
 
 @onready var _lab: Node3D = $CreatureSculptingLab
 
@@ -13,7 +13,14 @@ var _failed: int = 0
 
 
 func _ready() -> void:
-	DirAccess.make_dir_recursive_absolute(OUT_DIR)
+	var root := OS.get_environment("LUCA_QA_OUTPUT")
+	if root.is_empty():
+		root = ProjectSettings.globalize_path("user://qa_screenshots")
+	output_dir = root.path_join("creator_matrix")
+	if DirAccess.make_dir_recursive_absolute(output_dir) != OK:
+		printerr("[VisualQA FAIL] Cannot create ", output_dir)
+		get_tree().quit(1)
+		return
 	call_deferred("_run_visual_controls_suite")
 
 
@@ -23,13 +30,55 @@ func _wait_frames(n: int = 3) -> void:
 
 
 func _capture() -> Image:
+	# Exclude changing UI text and focus highlights from the render comparison.
+	var overlay := _lab.get_node("CanvasLayer") as CanvasLayer
+	overlay.hide()
 	await _wait_frames(3)
-	return get_viewport().get_texture().get_image()
+	var image := get_viewport().get_texture().get_image()
+	overlay.show()
+	return image
+
+
+func _save(image: Image, filename: String) -> void:
+	if image == null or image.is_empty() or image.save_png(output_dir.path_join(filename)) != OK:
+		_failed += 1
+		printerr("[VisualQA FAIL] Missing capture: ", filename)
+
+
+func _press_key(viewport: Viewport, key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = pressed
+		viewport.push_input(event, true)
+
+
+func _choose_chitin() -> void:
+	# Exercise the same focused button and menu keyboard events as a player.
+	var option := _lab.skin_option as OptionButton
+	option.grab_focus()
+	_press_key(get_viewport(), KEY_ENTER)
+	await get_tree().process_frame
+	var menu := option.get_popup()
+	if menu.visible:
+		_press_key(menu, KEY_HOME)
+		for index in range(option.item_count):
+			if option.get_item_metadata(index) == "chitin":
+				break
+			_press_key(menu, KEY_DOWN)
+		_press_key(menu, KEY_ENTER)
+		await get_tree().process_frame
+	if menu.visible or option.get_item_metadata(option.selected) != "chitin" or _lab.working_dna.skin_archetype != "chitin":
+		_failed += 1
+		printerr("[VisualQA FAIL] Selecting Chitin through the skin menu did not update DNA")
+	else:
+		_passed += 1
+		print("[VisualQA PASS] Skin menu selection updated DNA to Chitin")
 
 
 func _pixel_diff_ratio(a: Image, b: Image) -> float:
-	if a == null or b == null or a.get_size() != b.get_size():
-		return 1.0
+	if a == null or b == null or a.is_empty() or b.is_empty() or a.get_size() != b.get_size():
+		return -1.0
 	var w := a.get_width()
 	var h := a.get_height()
 	var changed := 0
@@ -65,11 +114,12 @@ func _run_visual_controls_suite() -> void:
 		return
 
 	var base_img := await _capture()
-	base_img.save_png(OUT_DIR + "/00_baseline_scales.png")
+	_save(base_img, "00_baseline_scales.png")
 
 	# 1. Test Skin PBR Archetype Control (Scales -> Chitin -> Biolum)
-	_lab._on_skin_selected(2) # Chitin
+	await _choose_chitin()
 	var chitin_img := await _capture()
+	_save(chitin_img, "chitin_after_input.png")
 	_assert_visual_change("Control: Skin Archetype (Scales -> Chitin)", base_img, chitin_img, 0.005)
 
 	_lab._on_skin_selected(3) # Biolum
@@ -114,8 +164,7 @@ func _run_visual_controls_suite() -> void:
 		_lab._on_arch_changed(float(p.get("arch", 0.0)))
 		_lab._on_girth_changed(float(p.get("girth", 1.0)))
 		var shot := await _capture()
-		shot.save_png("%s/%s" % [OUT_DIR, str(p.get("file", "frame.png"))])
-		print("[VisualQA] Saved variety matrix frame: %s" % str(p.get("file", "frame.png")))
+		_save(shot, str(p["file"]))
 
 	print("=== VISUAL CONTROLS QA SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
