@@ -45,28 +45,29 @@ func _save(image: Image, filename: String) -> void:
 		printerr("[VisualQA FAIL] Missing capture: ", filename)
 
 
-func _press_key(viewport: Viewport, key: Key) -> void:
+func _press_key(key: Key) -> void:
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = key
 		event.pressed = pressed
-		viewport.push_input(event, true)
+		get_viewport().push_input(event, true)
 
 
 func _choose_chitin() -> void:
 	# Exercise the same focused button and menu keyboard events as a player.
 	var option := _lab.skin_option as OptionButton
 	option.grab_focus()
-	_press_key(get_viewport(), KEY_ENTER)
+	_press_key(KEY_ENTER)
 	await get_tree().process_frame
 	var menu := option.get_popup()
 	if menu.visible:
-		_press_key(menu, KEY_HOME)
-		for index in range(option.item_count):
-			if option.get_item_metadata(index) == "chitin":
+		# Route keys through the root viewport so the embedded popup gets window input.
+		for _step in range(option.item_count):
+			var focused := menu.get_focused_item()
+			if focused >= 0 and option.get_item_metadata(focused) == "chitin":
 				break
-			_press_key(menu, KEY_DOWN)
-		_press_key(menu, KEY_ENTER)
+			_press_key(KEY_DOWN)
+		_press_key(KEY_ENTER)
 		await get_tree().process_frame
 	if menu.visible or option.get_item_metadata(option.selected) != "chitin" or _lab.working_dna.skin_archetype != "chitin":
 		_failed += 1
