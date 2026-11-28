@@ -129,20 +129,46 @@ func compute_derived_stats() -> Dictionary:
 	}
 
 
+func _canonical_parts() -> Array:
+	var norm: Array = []
+	for p in parts:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
+		var rot: Array = p.get("rot_deg", [0.0, 0.0, 0.0])
+		norm.append({
+			"bone_name": str(p.get("bone_name", "spine_1")),
+			"offset": [
+				snappedf(float(off[0]) if off.size() > 0 else 0.0, 0.001),
+				snappedf(float(off[1]) if off.size() > 1 else 0.0, 0.001),
+				snappedf(float(off[2]) if off.size() > 2 else 0.0, 0.001),
+			],
+			"part_id": str(p.get("part_id", "fin")),
+			"rot_deg": [
+				snappedf(float(rot[0]) if rot.size() > 0 else 0.0, 0.01),
+				snappedf(float(rot[1]) if rot.size() > 1 else 0.0, 0.01),
+				snappedf(float(rot[2]) if rot.size() > 2 else 0.0, 0.01),
+			],
+			"scale": snappedf(float(p.get("scale", 1.0)), 0.01),
+			"side": int(p.get("side", 0)),
+		})
+	return norm
+
+
 func to_canonical_dict() -> Dictionary:
 	return {
-		"dna_version": dna_version,
-		"species_name": species_name,
-		"creator_id": creator_id,
+		"dna_version": int(dna_version),
+		"species_name": str(species_name),
+		"creator_id": str(creator_id),
 		"parent_hashes": Array(parent_hashes),
-		"spine_segment_count": spine_segment_count,
-		"spine_length_scale": snappedf(spine_length_scale, 0.01),
-		"spine_arch": snappedf(spine_arch, 0.01),
-		"skin_archetype": skin_archetype,
-		"base_color_hex": base_color_hex,
-		"highlight_color_hex": highlight_color_hex,
-		"biolum_color_hex": biolum_color_hex,
-		"parts": parts,
+		"spine_segment_count": int(spine_segment_count),
+		"spine_length_scale": snappedf(float(spine_length_scale), 0.01),
+		"spine_arch": snappedf(float(spine_arch), 0.01),
+		"skin_archetype": str(skin_archetype),
+		"base_color_hex": str(base_color_hex),
+		"highlight_color_hex": str(highlight_color_hex),
+		"biolum_color_hex": str(biolum_color_hex),
+		"parts": _canonical_parts(),
 	}
 
 

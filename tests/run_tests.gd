@@ -1,6 +1,6 @@
-extends SceneTree
-## Headless CLI Test Runner for Godot 4.7.2 CI/CD.
-## Usage: godot --headless --path . --script res://tests/run_tests.gd
+extends Node
+## Headless CLI Test Runner Scene Script for Godot 4.7.2 CI/CD.
+## Usage: godot --headless --path . res://tests/run_tests.tscn
 
 const SUITES := [
 	"res://tests/suites/test_creature_dna.gd",
@@ -10,7 +10,7 @@ const SUITES := [
 ]
 
 
-func _init() -> void:
+func _ready() -> void:
 	print("=== LUCA: Genesis to Cosmos — Godot 4.7.2 Built-In Test Suite ===")
 	var total_pass := 0
 	var total_fail := 0
@@ -30,4 +30,4 @@ func _init() -> void:
 			printerr("  ", err)
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [total_pass, total_fail])
-	quit(0 if total_fail == 0 else 1)
+	get_tree().quit(0 if total_fail == 0 else 1)
