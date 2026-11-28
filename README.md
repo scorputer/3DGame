@@ -13,3 +13,17 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 1. Unzip and import `project.godot` in **Godot 4.7.2-stable**.
 2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Social Call, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
+
+## Automated QA
+
+Run `python tools/verify_qa.py` from the project directory with Godot 4.7.2 on
+your PATH, or set `GODOT_BIN` to its executable. On Windows, the existing
+`tools/verify_all.ps1` entry point runs the same checks. The visual tests need
+a display. GitHub Actions supplies one through Xvfb and uses Mesa software rendering.
+
+The runner checks project references, imports resources, runs the headless tests,
+launches the configured main scene, then exercises the creator and biome scenes.
+Each run prints a fresh evidence directory. On a pull request targeting
+`godot472`, open the **Godot 4.7.2 regression and visual QA** run and download
+**godot-qa-evidence** for the stage logs, the before/after skin selection and
+the biome views. The process exits with code 1 for a failed check or missing capture.

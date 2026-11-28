@@ -1,36 +1,24 @@
 extends Node3D
-## Automated Visual QA Screenshot Capture Bench for Biome Elements.
-## Captures reproducible PNG screenshots of all Devonian biome stages & interactive props
-## into user://qa_screenshots/biome_bench/ and ./qa_screenshots/biome_bench/,
-## asserts measurable camera-view contrast & distinctness, and exits cleanly.
-
-@onready var OUT_DIR: String = ProjectSettings.globalize_path("res://project.godot").get_base_dir().path_join("qa_screenshots/biome_bench")
+## Capture five biome views and check each for contrast and camera movement.
 
 @onready var qa_cam: Camera3D = $QACamera
 @onready var status_lbl: Label = $CanvasLayer/StatusLabel
 
-var _workspace_dir: String = ""
+var output_dir: String
 var _passed: int = 0
 var _failed: int = 0
 
 
 func _ready() -> void:
-	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	_workspace_dir = ProjectSettings.globalize_path("res://project.godot").get_base_dir().path_join("qa_screenshots/biome_bench")
-	DirAccess.make_dir_recursive_absolute(_workspace_dir)
+	var root := OS.get_environment("LUCA_QA_OUTPUT")
+	if root.is_empty():
+		root = ProjectSettings.globalize_path("user://qa_screenshots")
+	output_dir = root.path_join("biome_bench")
+	if DirAccess.make_dir_recursive_absolute(output_dir) != OK:
+		printerr("[BiomeQA FAIL] Cannot create ", output_dir)
+		get_tree().quit(1)
+		return
 	call_deferred("_run_capture_sequence")
-
-
-func _save_shot(img: Image, filename: String) -> void:
-	img.save_png("%s/%s" % [OUT_DIR, filename])
-	if not _workspace_dir.is_empty():
-		var dst := "%s/%s" % [_workspace_dir, filename]
-		if FileAccess.file_exists(dst):
-			DirAccess.remove_absolute(dst)
-		var err := img.save_png(dst)
-		if err != OK:
-			_failed += 1
-			printerr("[BiomeQA FAIL] Failed to save %s (err=%d)" % [dst, err])
 
 
 func _pixel_variance_score(img: Image) -> float:
@@ -73,15 +61,32 @@ func _run_capture_sequence() -> void:
 		{"name": "05_hydrothermal_geyser_closeup.png", "pos": Vector3(-5.2, 2.2, 2.4), "look": Vector3(-8.6, 0.3, -2.5)},
 	]
 
+	var previous_views := {}
 	for s in shots:
-		status_lbl.text = "Biome QA: %s" % s["name"]
+		status_lbl.hide() # Compare the world, excluding the changing shot caption.
 		qa_cam.global_position = s["pos"]
 		qa_cam.look_at(s["look"], Vector3.UP)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
-		_save_shot(img, s["name"])
+		if img == null or img.is_empty():
+			_failed += 1
+			printerr("[BiomeQA FAIL] Empty frame: ", s["name"])
+			continue
+		if img.save_png(output_dir.path_join(s["name"])) != OK:
+			_failed += 1
+			printerr("[BiomeQA FAIL] Could not write ", s["name"])
+		# Compare small versions of every pair to detect a stuck camera.
+		var thumbnail := img.duplicate() as Image
+		thumbnail.resize(32, 18, Image.INTERPOLATE_BILINEAR)
+		for label in previous_views:
+			var prior: Image = previous_views[label]
+			var metrics := thumbnail.compute_image_metrics(prior, false)
+			if float(metrics["mean"]) < 0.015:
+				_failed += 1
+				printerr("[BiomeQA FAIL] Indistinguishable views: ", label, " and ", s["name"])
+		previous_views[s["name"]] = thumbnail
 		var var_score := _pixel_variance_score(img)
 		if var_score >= 0.005:
 			_passed += 1

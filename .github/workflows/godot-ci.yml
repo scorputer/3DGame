@@ -1,64 +1,40 @@
-name: LUCA Godot 4.7.2 CI & Visual Regression Gate
+name: Godot 4.7.2 regression and visual QA
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [main, develop, godot472]
   pull_request:
-    branches: [ main ]
+    branches: [main, godot472]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  static-validation:
-    name: Static & Structural Validation
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Validate project.godot, res:// refs, and .tscn headers
-        run: python3 tools/validate_project.py
-
-  godot-unit-and-regression:
-    name: Godot 4.7.2 Headless Module, Regression & Creator Limits Smoke Tests
-    needs: static-validation
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Setup Godot 4.7.2-stable (Linux)
+      - name: Install Godot and software rendering dependencies
         run: |
-          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
-          unzip -q godot.zip
-          mv Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
-          chmod +x /usr/local/bin/godot
-      - name: Import project resources headlessly
-        run: godot --headless --path . --import --quit
-      - name: Run Built-In Module, Regression & Smoke Tests
-        run: godot --headless --path . res://tests/run_tests.tscn
-
-  godot-visual-qa:
-    name: Visual Controls & Variety Matrix QA (Rendered Screenshots)
-    needs: godot-unit-and-regression
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Xvfb & Mesa Software GL
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-utils
-      - name: Setup Godot 4.7.2-stable (Linux)
-        run: |
-          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip"
-          unzip -q godot.zip
-          mv Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
-          chmod +x /usr/local/bin/godot
-      - name: Import project resources
-        run: godot --headless --path . --import --quit
-      - name: Run Visual Controls & Variety Matrix QA Suite
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Run Godot QA
+        id: qa
         env:
-          LIBGL_ALWAYS_SOFTWARE: "1"
-        run: xvfb-run -a --server-args="-screen 0 1280x720x24" godot --rendering-driver opengl3 --path . res://tools/visual_creator_qa.tscn
-      - name: Upload Rendered QA Screenshots
-        if: always()
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python tools/verify_qa.py
+      - name: Upload logs and captures from this run
+        if: always() && steps.qa.outputs.evidence != ''
         uses: actions/upload-artifact@v4
         with:
-          name: luca-visual-qa-screenshots
-          path: ~/.local/share/godot/app_userdata/LUCA*/*/qa_screenshots/**
-          if-no-files-found: warn
+          name: godot-qa-evidence
+          path: ${{ steps.qa.outputs.evidence }}
+          if-no-files-found: error
