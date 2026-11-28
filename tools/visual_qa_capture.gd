@@ -4,7 +4,7 @@ extends Node3D
 ## into user://qa_screenshots/biome_bench/ and ./qa_screenshots/biome_bench/,
 ## asserts measurable camera-view contrast & distinctness, and exits cleanly.
 
-const OUT_DIR := "user://qa_screenshots/biome_bench"
+@onready var OUT_DIR: String = ProjectSettings.globalize_path("res://project.godot").get_base_dir().path_join("qa_screenshots/biome_bench")
 
 @onready var qa_cam: Camera3D = $QACamera
 @onready var status_lbl: Label = $CanvasLayer/StatusLabel

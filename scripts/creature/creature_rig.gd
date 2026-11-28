@@ -52,7 +52,7 @@ func _sample_spine_center(t: float) -> Vector3:
 	## Evaluates the organic spine centerline from head (t=0, +Z) to tail (t=1, -Z).
 	var total_len := 1.85 * active_dna.spine_length_scale
 	var z := lerpf(total_len * 0.5, -total_len * 0.5, t)
-	var base_clearance: float = maxf(0.72, 0.42 + active_dna.body_girth * 0.34)
+	var base_clearance: float = maxf(0.72, 0.42 + active_dna.body_girth_scale * 0.34)
 	var y: float = maxf(0.28, base_clearance + sin(t * PI) * active_dna.spine_arch)
 	return Vector3(0.0, y, z)
 

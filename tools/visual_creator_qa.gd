@@ -4,7 +4,7 @@ extends Node
 ## asserts measurable pixel differences (proving controls visibly affect the 3D render),
 ## and exports a variety matrix of textures & shapes (3..24 joints) to user://qa_screenshots/creator_matrix/.
 
-const OUT_DIR := "user://qa_screenshots/creator_matrix"
+@onready var OUT_DIR: String = ProjectSettings.globalize_path("res://project.godot").get_base_dir().path_join("qa_screenshots/creator_matrix")
 
 @onready var _lab: Node3D = $CreatureSculptingLab
 
