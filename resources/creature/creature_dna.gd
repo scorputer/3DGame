@@ -19,24 +19,34 @@ const PART_CATALOG := {
 
 const SKIN_CATALOG := {
 	"mucous": {
-		"name": "Mucous Membrane", "cost": 0, "armor": 6.0, "friction": 0.12, "desiccation_res": 0.05,
-		"roughness": 0.14, "biolum": 0.25, "scale_density": 8.0,
-		"base_hex": "#16a39a", "highlight_hex": "#5eead4", "biolum_hex": "#2cf5d8",
+		"name": "Mucous Membrane", "skin_mode": 0, "cost": 0,
+		"armor": 6.0, "friction": 0.12, "desiccation_res": 0.15,
+		"roughness": 0.14, "scale_density": 8.0, "biolum": 0.25,
+		"base_hex": "#1890ad", "highlight_hex": "#70e1f5", "biolum_hex": "#2cf5d8",
 	},
 	"scales": {
-		"name": "Overlapping Scales", "cost": 15, "armor": 24.0, "friction": 0.28, "desiccation_res": 0.75,
-		"roughness": 0.36, "biolum": 0.30, "scale_density": 16.0,
-		"base_hex": "#0284c7", "highlight_hex": "#7dd3fc", "biolum_hex": "#38bdf8",
+		"name": "Overlapping Scales", "skin_mode": 1, "cost": 12,
+		"armor": 20.0, "friction": 0.28, "desiccation_res": 0.75,
+		"roughness": 0.34, "scale_density": 30.0, "biolum": 0.25,
+		"base_hex": "#146b66", "highlight_hex": "#52b8a8", "biolum_hex": "#2cf5d8",
 	},
 	"chitin": {
-		"name": "Segmented Chitin", "cost": 25, "armor": 48.0, "friction": 0.60, "desiccation_res": 0.95,
-		"roughness": 0.58, "biolum": 0.10, "scale_density": 10.0,
-		"base_hex": "#b45309", "highlight_hex": "#fbbf24", "biolum_hex": "#f59e0b",
+		"name": "Segmented Chitin", "skin_mode": 2, "cost": 18,
+		"armor": 38.0, "friction": 0.42, "desiccation_res": 0.94,
+		"roughness": 0.26, "scale_density": 12.0, "biolum": 0.15,
+		"base_hex": "#5c2e14", "highlight_hex": "#c47a44", "biolum_hex": "#f59e0b",
 	},
 	"biolum": {
-		"name": "Bioluminescent Pores", "cost": 20, "armor": 14.0, "friction": 0.18, "desiccation_res": 0.35,
-		"roughness": 0.22, "biolum": 1.35, "scale_density": 14.0,
-		"base_hex": "#312e81", "highlight_hex": "#c084fc", "biolum_hex": "#e879f9",
+		"name": "Bioluminescent Pores", "skin_mode": 3, "cost": 15,
+		"armor": 12.0, "friction": 0.18, "desiccation_res": 0.40,
+		"roughness": 0.22, "scale_density": 18.0, "biolum": 1.35,
+		"base_hex": "#121d47", "highlight_hex": "#334b8a", "biolum_hex": "#38bdf8",
+	},
+	"feathers": {
+		"name": "Plumed Feathers", "skin_mode": 4, "cost": 16,
+		"armor": 14.0, "friction": 0.22, "desiccation_res": 0.68,
+		"roughness": 0.56, "scale_density": 20.0, "biolum": 0.15,
+		"base_hex": "#7c2d12", "highlight_hex": "#e09f3e", "biolum_hex": "#fbbf24",
 	},
 }
 
@@ -84,20 +94,20 @@ func apply_skin_defaults(archetype_id: String) -> void:
 		return
 	skin_archetype = archetype_id
 	var s: Dictionary = SKIN_CATALOG[archetype_id]
-	base_color_hex = s["base_hex"]
-	highlight_color_hex = s["highlight_hex"]
-	biolum_color_hex = s["biolum_hex"]
+	base_color_hex = str(s.get("base_hex", "#146b66"))
+	highlight_color_hex = str(s.get("highlight_hex", "#52b8a8"))
+	biolum_color_hex = str(s.get("biolum_hex", "#2cf5d8"))
 
 
 func compute_derived_stats() -> Dictionary:
 	var skin: Dictionary = SKIN_CATALOG.get(skin_archetype, SKIN_CATALOG["mucous"])
 	var thrust := 20.0
 	var grip := 8.0
-	var armor: float = skin["armor"]
+	var armor: float = float(skin.get("armor", 6.0))
 	var bite := 5.0
 	var social := 10.0
-	var total_ep: int = int(skin["cost"])
-	var drag: float = float(skin["friction"])
+	var total_ep: int = int(skin.get("cost", 0))
+	var drag: float = float(skin.get("friction", 0.2))
 	var com_bias := 0.0
 
 	for p in parts:
@@ -105,19 +115,19 @@ func compute_derived_stats() -> Dictionary:
 		if not PART_CATALOG.has(pid):
 			continue
 		var def: Dictionary = PART_CATALOG[pid]
-		thrust += float(def["thrust"])
-		grip += float(def["grip"])
-		armor += float(def["armor"])
-		bite += float(def["bite"])
-		social += float(def["social"])
-		drag += float(def["drag"])
-		total_ep += int(def["cost"])
+		thrust += float(def.get("thrust", 0.0))
+		grip += float(def.get("grip", 0.0))
+		armor += float(def.get("armor", 0.0))
+		bite += float(def.get("bite", 0.0))
+		social += float(def.get("social", 0.0))
+		drag += float(def.get("drag", 0.0))
+		total_ep += int(def.get("cost", 0))
 		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
 		if off.size() >= 1:
 			com_bias += float(off[0])
 
 	var water_speed_mult := clampf(1.15 - maxf(0.05, drag) * 0.65, 0.55, 1.35)
-	var land_speed_mult := clampf(0.38 + (grip / 52.0) + float(skin["friction"]) * 0.4, 0.4, 1.45)
+	var land_speed_mult: float = clampf(0.38 + (grip / 52.0) + float(skin.get("friction", 0.2)) * 0.4, 0.4, 1.45)
 
 	return {
 		"thrust": maxf(10.0, thrust),
@@ -125,12 +135,12 @@ func compute_derived_stats() -> Dictionary:
 		"armor": clampf(armor, 0.0, 88.0),
 		"bite": maxf(5.0, bite),
 		"social": maxf(0.0, social),
-		"desiccation_resistance": float(skin["desiccation_res"]),
+		"desiccation_resistance": float(skin.get("desiccation_res", 0.15)),
 		"ep_cost": total_ep,
 		"water_speed_mult": water_speed_mult,
 		"land_speed_mult": land_speed_mult,
 		"com_asymmetry": absf(com_bias),
-		"terrestrial_viable": grip >= 24.0 and float(skin["desiccation_res"]) >= 0.70,
+		"terrestrial_viable": grip >= 24.0 and float(skin.get("desiccation_res", 0.15)) >= 0.70,
 	}
 
 
@@ -178,6 +188,7 @@ func _canonical_parts() -> Array:
 				snappedf(float(rot[1]) if rot.size() > 1 else 0.0, 0.01),
 				snappedf(float(rot[2]) if rot.size() > 2 else 0.0, 0.01),
 			],
+			"color_hex": str(p.get("color_hex", "")),
 			"scale": snappedf(float(p.get("scale", 1.0)), 0.01),
 			"side": int(p.get("side", 0)),
 		})

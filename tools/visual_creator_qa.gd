@@ -59,10 +59,8 @@ func _run_visual_controls_suite() -> void:
 	print("=== LUCA Visual Controls & Variety Matrix QA ===")
 	await _wait_frames(6)
 
-	if _lab == null or _lab.working_dna == null or _lab.skin_option == null:
-		printerr("[VisualQA FATAL] CreatureSculptingLab did not initialize cleanly (lab=%s, dna=%s, skin_option=%s)" % [
-			str(_lab), str(_lab.working_dna if _lab else null), str(_lab.skin_option if _lab else null)
-		])
+	if _lab == null or not ("working_dna" in _lab) or not ("skin_option" in _lab) or _lab.working_dna == null or _lab.skin_option == null:
+		printerr("[VisualQA FATAL] CreatureSculptingLab did not initialize cleanly (lab=%s)" % str(_lab))
 		get_tree().quit(1)
 		return
 
@@ -106,17 +104,18 @@ func _run_visual_controls_suite() -> void:
 		{"file": "02_scales_swimmer_8seg.png", "skin": 1, "segs": 8, "len": 1.4, "arch": 0.12, "girth": 1.0, "radii": []},
 		{"file": "03_chitin_armored_16seg.png", "skin": 2, "segs": 16, "len": 1.9, "arch": 0.22, "girth": 1.4, "radii": []},
 		{"file": "04_biolum_serpent_24seg.png", "skin": 3, "segs": 24, "len": 2.4, "arch": -0.25, "girth": 0.75, "radii": []},
+		{"file": "05_feathers_glider_10seg.png", "skin": 4, "segs": 10, "len": 1.5, "arch": 0.18, "girth": 1.1, "radii": []},
 	]
 	for p in presets:
-		_lab._on_skin_selected(int(p["skin"]))
-		_lab.working_dna.segment_radii = p["radii"]
-		_lab._on_joints_changed(float(p["segs"]))
-		_lab._on_length_changed(float(p["len"]))
-		_lab._on_arch_changed(float(p["arch"]))
-		_lab._on_girth_changed(float(p["girth"]))
+		_lab._on_skin_selected(int(p.get("skin", 1)))
+		_lab.working_dna.segment_radii = p.get("radii", [])
+		_lab._on_joints_changed(float(p.get("segs", 6)))
+		_lab._on_length_changed(float(p.get("len", 1.0)))
+		_lab._on_arch_changed(float(p.get("arch", 0.0)))
+		_lab._on_girth_changed(float(p.get("girth", 1.0)))
 		var shot := await _capture()
-		shot.save_png("%s/%s" % [OUT_DIR, p["file"]])
-		print("[VisualQA] Saved variety matrix frame: %s" % p["file"])
+		shot.save_png("%s/%s" % [OUT_DIR, str(p.get("file", "frame.png"))])
+		print("[VisualQA] Saved variety matrix frame: %s" % str(p.get("file", "frame.png")))
 
 	print("=== VISUAL CONTROLS QA SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)

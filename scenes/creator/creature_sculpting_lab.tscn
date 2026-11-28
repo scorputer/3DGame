@@ -15,11 +15,14 @@ background_mode = 2
 sky = SubResource("Sky_lab")
 ambient_light_source = 2
 ambient_light_color = Color(0.45, 0.72, 0.85, 1)
-ambient_light_energy = 0.65
+ambient_light_energy = 0.42
+tonemap_mode = 3
+glow_enabled = true
+glow_intensity = 0.55
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_pedestal"]
-top_radius = 1.8
-bottom_radius = 2.0
+top_radius = 2.15
+bottom_radius = 2.4
 height = 0.25
 
 [node name="CreatureSculptingLab" type="Node3D"]
@@ -30,19 +33,19 @@ environment = SubResource("Environment_lab")
 
 [node name="KeyLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 3, 6, 4)
-light_energy = 1.4
+light_energy = 1.15
 shadow_enabled = true
 
 [node name="RimLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 2.2, -3.5)
 light_color = Color(0.17, 0.96, 0.85, 1)
-light_energy = 2.5
-omni_range = 12.0
+light_energy = 2.2
+omni_range = 14.0
 
 [node name="StudioStage" type="Node3D" parent="."]
 
 [node name="Pedestal" type="MeshInstance3D" parent="StudioStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.55, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.22, 0)
 mesh = SubResource("CylinderMesh_pedestal")
 
 [node name="Turntable" type="Node3D" parent="StudioStage"]
@@ -51,9 +54,9 @@ mesh = SubResource("CylinderMesh_pedestal")
 preview_mode = true
 
 [node name="StudioCamera" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 1.5, 4.4)
+transform = Transform3D(0.759257, -0.207297, 0.616892, 0, 0.947908, 0.318545, -0.650791, -0.241857, 0.719706, 3.15, 1.85, 3.65)
 current = true
-fov = 50.0
+fov = 45.0
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 
@@ -82,7 +85,7 @@ layout_mode = 2
 [node name="LeftVBox" type="VBoxContainer" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 4
 
 [node name="Header" type="Label" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
@@ -156,7 +159,7 @@ text = "Bilateral Symmetry"
 
 [node name="PartsVBox" type="VBoxContainer" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 3
 
 [node name="UndoPartBtn" type="Button" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2

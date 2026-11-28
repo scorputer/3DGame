@@ -7,7 +7,7 @@ python tools/validate_project.py
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 Write-Host "=== [2/4] Godot 4.7.2 Headless Resource Import ===" -ForegroundColor Cyan
-& $Godot --headless --path . --import --quit
+& $Godot --headless --path . --editor --quit-after 2
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 Write-Host "=== [3/4] Headless Unit, Regression & Limits Smoke Tests ===" -ForegroundColor Cyan
