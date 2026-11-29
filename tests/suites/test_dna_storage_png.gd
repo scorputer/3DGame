@@ -3,7 +3,7 @@ extends TestSuiteBase
 
 
 func run_all() -> void:
-	var storage_script := load("res://scripts/persistence/dna_storage.gd")
+	var storage_script: Resource = load("res://scripts/persistence/dna_storage.gd")
 	var storage: Node = storage_script.new()
 	storage._ready()
 

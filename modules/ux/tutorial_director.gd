@@ -146,5 +146,5 @@ func _emit_current_step() -> void:
 	if step_index >= steps.size():
 		return
 	var st: Dictionary = steps[step_index]
-	var prog := "%d / %d" % [_spores_eaten, int(st["target"])] if st["id"] == "feed" else ("Ready" if st["id"] == "done" else "0 / 1")
+	var prog: Variant = "%d / %d" % [_spores_eaten, int(st["target"])] if st["id"] == "feed" else ("Ready" if st["id"] == "done" else "0 / 1")
 	tutorial_step_changed.emit(str(st["title"]), str(st["instruction"]), prog)

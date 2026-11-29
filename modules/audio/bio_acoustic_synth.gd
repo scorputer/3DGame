@@ -45,7 +45,7 @@ func _process(_delta: float) -> void:
 			if frac >= 1.0:
 				_active_notes.remove_at(n_idx)
 				continue
-			var freq := lerpf(float(n["f0"]), float(n["f1"]), frac)
+			var freq: Variant = lerpf(float(n["f0"]), float(n["f1"]), frac)
 			n["phase"] = float(n["phase"]) + TAU * freq / _sample_rate
 			var env := (1.0 - frac) * 0.25
 			sample += sin(float(n["phase"])) * env

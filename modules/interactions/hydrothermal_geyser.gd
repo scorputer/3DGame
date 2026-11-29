@@ -194,7 +194,7 @@ func _physics_process(delta: float) -> void:
 
 	for body in get_overlapping_bodies():
 		if body is CreatureRig:
-			var bid := body.name
+			var bid: Variant = body.name
 			if float(_launch_cooldowns.get(bid, 0.0)) <= 0.0:
 				_launch_cooldowns[bid] = 1.2
 				body.velocity += launch_impulse

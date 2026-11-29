@@ -161,7 +161,7 @@ func _build_cooksonia_mesh() -> ArrayMesh:
 	for sk in stalks:
 		var o: Vector3 = sk["off"]
 		var h: float = sk["h"]
-		var rot := Basis(Vector3.UP, float(sk["ang"]))
+		var rot: Variant = Basis(Vector3.UP, float(sk["ang"]))
 		var fork_pt := o + rot * Vector3(0.03, 0.48 * h, 0.0)
 		# Main lower stalk
 		_append_organic_branch(

@@ -14,7 +14,7 @@ func run_all() -> void:
 		assert_true(sanctuary.zero_punishment_sandbox, "Sanctuary must enable zero_punishment_sandbox")
 		assert_gt(sanctuary.nutrient_abundance, darwin.nutrient_abundance, "Sanctuary must have higher nutrient abundance")
 
-	var wm_script := load("res://scripts/persistence/world_save_manager.gd")
+	var wm_script: Resource = load("res://scripts/persistence/world_save_manager.gd")
 	var wm: Node = wm_script.new()
 	wm._ready()
 
