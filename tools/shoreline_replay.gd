@@ -3,6 +3,8 @@ extends Node3D
 
 var creature: CreatureRig
 var frame := 0
+var turned_on_shelf := false
+var entered_water := false
 var camera := Camera3D.new()
 
 
@@ -26,7 +28,7 @@ func _ready() -> void:
 	# Place a broad shelf above deep water so the same turn ends in a swim.
 	var rock := StaticBody3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(4.6, 1.0, 3.4)
+	mesh.size = Vector3(5.6, 1.0, 4.8)
 	var visible_rock := MeshInstance3D.new()
 	visible_rock.mesh = mesh
 	var material := StandardMaterial3D.new()
@@ -56,15 +58,21 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	frame += 1
+	# Send the same analog stick values through the normal movement path.
 	match frame:
-		24: Input.action_press("move_back", 0.55)
-		54:
-			Input.action_release("move_back")
-			Input.action_press("move_right", 0.65)
-		100: Input.action_release("move_right")
-		125: Input.action_press("move_right")
-		225: Input.action_release("move_right")
-		270: get_tree().quit()
+		24: creature.touch_navigation.movement = Vector2(0.0, 0.28)
+		54: creature.touch_navigation.movement = Vector2(0.34, 0.0)
+		100: creature.touch_navigation.movement = Vector2.ZERO
+		125: creature.touch_navigation.movement = Vector2.RIGHT
+		225: creature.touch_navigation.movement = Vector2.ZERO
+		270:
+			var passed := turned_on_shelf and entered_water
+			print("=== SHORELINE REPLAY: ", "PASS" if passed else "FAIL", " ===")
+			get_tree().quit(0 if passed else 1)
+	if frame > 54 and frame < 100 and creature.is_on_floor() and creature.rotation.y > 1.35:
+		turned_on_shelf = true
+	if turned_on_shelf and creature.is_submerged and not creature.is_on_floor():
+		entered_water = true
 	_position_camera()
 
 

@@ -120,7 +120,7 @@ def main():
                 f"{replay}-replay",
                 [sys.executable, "tools/record_shoreline.py", str(clip)],
                 output, env,
-                r"=== SHELF REPLAY: PASS ===" if replay == "vent" else None,
+                r"=== SHELF REPLAY: PASS ===" if replay == "vent" else r"=== SHORELINE REPLAY: PASS ===",
             )
             passed = passed and recorded and clip.is_file() and clip.stat().st_size > 0
     missing = missing_captures(output)
