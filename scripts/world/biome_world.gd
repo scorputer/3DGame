@@ -16,9 +16,10 @@ func _ready() -> void:
 	GameEventBus.vitals_updated.connect(_on_vitals_updated)
 	GameEventBus.world_toast.connect(_on_world_toast)
 	_apply_terrain_materials()
+	_spawn_devonian_wildlife()
 	_build_virtual_joystick_overlay()
 	_build_touch_action_bar()
-	toast_label.text = "Drag to Move (or WASD) | Tap Sprint, Social Call & Bio-Flash — Swim onto the mudflat!"
+	toast_label.text = "Drag to Move | Social Call attracts grazers & schoolers | Bio-Flash dazzles predators!"
 
 
 func _apply_terrain_materials() -> void:
@@ -118,3 +119,9 @@ func _on_social_call_pressed() -> void:
 func _on_bio_flash_pressed() -> void:
 	if player_rig:
 		player_rig.trigger_bio_flash()
+
+func _spawn_devonian_wildlife() -> void:
+	var spawner := WildlifeSpawner.new()
+	spawner.name = "WildlifeSpawner"
+	add_child(spawner)
+	spawner.spawn_devonian_ecosystem()

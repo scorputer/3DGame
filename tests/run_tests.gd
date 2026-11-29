@@ -97,5 +97,34 @@ func _run_all() -> void:
 		_assert_true(lp != null and lp.visible, "Sculpting Lab expands LeftPanel drawer cleanly")
 		lab_node.queue_free()
 
+	# 5. LUCA-202 DNAStorage .luca.json Save/List/Load round-trip
+	var saved_path: String = DNAStorage.save_dna_json(dna)
+	_assert_true(not saved_path.is_empty() and FileAccess.file_exists(saved_path), "DNAStorage.save_dna_json() writes .luca.json file")
+	var gallery_list: Array[Dictionary] = DNAStorage.list_saved_creatures()
+	_assert_true(gallery_list.size() >= 1, "DNAStorage.list_saved_creatures() finds saved species")
+	var reloaded_dna: CreatureDNA = DNAStorage.load_dna_json(saved_path)
+	_assert_true(reloaded_dna != null and reloaded_dna.genome_hash == dna.genome_hash, "DNAStorage.load_dna_json() round-trips genome_hash")
+	if not saved_path.is_empty() and FileAccess.file_exists(saved_path):
+		DirAccess.remove_absolute(saved_path)
+
+	# 6. LUCA-301 Procedural Devonian AI Wildlife & Event Reactions
+	var spawner := WildlifeSpawner.new()
+	add_child(spawner)
+	spawner.spawn_devonian_ecosystem()
+	var agents: Array[NPCWildlifeAgent] = spawner.get_wildlife_agents()
+	_assert_true(agents.size() == 5, "WildlifeSpawner spawns 5 Devonian NPC agents")
+	if agents.size() >= 5:
+		var grazer: NPCWildlifeAgent = agents[0]
+		var predator: NPCWildlifeAgent = agents[4]
+		GameEventBus.social_call_emitted.emit("Player", grazer.global_position, 15.0, 25.0)
+		_assert_true(grazer.ai_state == NPCWildlifeAgent.AIState.FLOCK, "Grazer flocks on Social Call")
+		GameEventBus.social_call_emitted.emit("Player", predator.global_position, 15.0, 25.0)
+		_assert_true(predator.ai_state == NPCWildlifeAgent.AIState.STALK, "Predator stalks on Social Call")
+		GameEventBus.bio_flash_triggered.emit("Player", grazer.global_position, 15.0)
+		_assert_true(grazer.ai_state == NPCWildlifeAgent.AIState.DAZZLED, "Grazer is dazzled on Bio-Flash")
+		GameEventBus.bio_flash_triggered.emit("Player", predator.global_position, 15.0)
+		_assert_true(predator.ai_state == NPCWildlifeAgent.AIState.FLEE, "Predator flees on Bio-Flash")
+	spawner.queue_free()
+
 	print("=== HEADLESS TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)

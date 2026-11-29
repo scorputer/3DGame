@@ -39,6 +39,7 @@ var _right_drawer_open: bool = true
 var _left_drawer_btn: Button = null
 var _right_drawer_btn: Button = null
 var _hud_foldables: Array[FoldableContainer] = []
+var _gallery_option: OptionButton = null
 
 
 func _ready() -> void:
@@ -107,6 +108,7 @@ func _ready() -> void:
 		bottom_bar.add_child(_pinch_mode_btn)
 		bottom_bar.move_child(_pinch_mode_btn, 1)
 	_setup_progressive_hud(is_qa_capture)
+	_setup_species_gallery_ui()
 	_apply_and_refresh("Sculpting Lab ready. Drag to spin creature; pinch to zoom or toggle Pinch: Sculpt.")
 
 
@@ -656,3 +658,68 @@ func set_drawers_open(left_open: bool, right_open: bool) -> void:
 		_left_drawer_btn.text = "◀ Hide Sculpt" if left_open else "▶ Sculpt"
 	if _right_drawer_btn:
 		_right_drawer_btn.text = "Hide Stats ▶" if right_open else "◀ Stats & DNA"
+
+
+func _setup_species_gallery_ui() -> void:
+	var right_vbox := get_node_or_null("CanvasLayer/RootLayout/RightPanel/RightVBox") as VBoxContainer
+	if right_vbox == null:
+		return
+	var sep := HSeparator.new()
+	right_vbox.add_child(sep)
+
+	var gal_label := Label.new()
+	gal_label.text = "Saved Species Gallery:"
+	right_vbox.add_child(gal_label)
+
+	var row := HBoxContainer.new()
+	row.name = "SpeciesGalleryRow"
+	_gallery_option = OptionButton.new()
+	_gallery_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_gallery_option)
+
+	var load_btn := Button.new()
+	load_btn.text = "Load"
+	load_btn.pressed.connect(_on_load_gallery_species)
+	row.add_child(load_btn)
+
+	right_vbox.add_child(row)
+	_refresh_species_gallery()
+
+
+func _refresh_species_gallery() -> void:
+	if _gallery_option == null:
+		return
+	_gallery_option.clear()
+	var entries: Array[Dictionary] = DNAStorage.list_saved_creatures()
+	if entries.is_empty():
+		_gallery_option.add_item("(No saved .luca.json yet)")
+		_gallery_option.set_item_metadata(0, "")
+		return
+	for i in range(entries.size()):
+		var entry: Dictionary = entries[i]
+		_gallery_option.add_item(str(entry.get("name", "specimen")))
+		_gallery_option.set_item_metadata(i, str(entry.get("path", "")))
+
+
+func _on_load_gallery_species() -> void:
+	if _gallery_option == null or _gallery_option.item_count == 0:
+		return
+	var sel_idx: int = _gallery_option.selected
+	if sel_idx < 0:
+		return
+	var fpath: String = str(_gallery_option.get_item_metadata(sel_idx))
+	if fpath.is_empty():
+		status_label.text = "Save a creature first to populate the gallery."
+		return
+	var loaded: CreatureDNA = DNAStorage.load_dna_json(fpath)
+	if loaded == null:
+		status_label.text = "Failed to load species from %s" % fpath
+		return
+	working_dna = loaded
+	species_input.text = working_dna.species_name
+	length_slider.value = working_dna.spine_length_scale
+	arch_slider.value = working_dna.spine_arch
+	joints_slider.value = working_dna.spine_segment_count
+	girth_slider.value = working_dna.body_girth_scale
+	_rebuild_bone_dropdown()
+	_apply_and_refresh("Loaded saved species: %s" % working_dna.species_name)
