@@ -17,6 +17,9 @@ var buttons := {}
 var grid := GridContainer.new()
 var heading := Button.new()
 var details := Label.new()
+var _skin_meshes: Array[MeshInstance3D] = []
+var _portrait_views: Array[SubViewport] = []
+var _appearance: Array = []
 
 
 func setup(rig: CreatureRig) -> void:
@@ -44,10 +47,14 @@ func _portrait(rig: CreatureRig, kind: String) -> Texture2D:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	viewport.msaa_3d = Viewport.MSAA_2X
 	add_child(viewport)
-	var holder := rig._build_sculpted_part({"part_id": kind, "side": 1}, rig.torso_mesh.get_active_material(0))
+	_portrait_views.append(viewport)
+	var skin := rig.torso_mesh.get_active_material(0)
+	var holder := rig._build_sculpted_part({"part_id": kind, "side": 1}, skin)
 	viewport.add_child(holder)
 	var bounds: AABB
 	for child: MeshInstance3D in holder.get_children():
+		if child.material_override == skin:
+			_skin_meshes.append(child)
 		var child_box: AABB = child.transform * child.get_aabb()
 		bounds = child_box if not bounds.has_volume() else bounds.merge(child_box)
 	var camera := Camera3D.new()
@@ -68,6 +75,18 @@ func _portrait(rig: CreatureRig, kind: String) -> Texture2D:
 	light.rotation_degrees = Vector3(-44, -35, 0)
 	light.light_energy = 1.6
 	return viewport.get_texture()
+
+
+func refresh_skin(rig: CreatureRig, dna: CreatureDNA) -> void:
+	var appearance := [dna.skin_archetype, dna.base_color_hex, dna.highlight_color_hex, dna.biolum_color_hex]
+	if appearance == _appearance:
+		return
+	_appearance = appearance
+	var skin := rig.torso_mesh.get_active_material(0)
+	for mesh in _skin_meshes:
+		mesh.material_override = skin
+	for viewport in _portrait_views:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _reset_grid() -> void:

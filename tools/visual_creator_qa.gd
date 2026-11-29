@@ -129,8 +129,11 @@ func _run_visual_controls_suite() -> void:
 	_save(base_img, "00_baseline_scales.png")
 
 	# 1. Test Skin PBR Archetype Control (Scales -> Chitin -> Biolum)
+	var scaled_limb: Image = _lab.palette.portraits["limb"].get_image()
 	await _choose_chitin()
 	var chitin_img := await _capture()
+	var chitin_limb: Image = _lab.palette.portraits["limb"].get_image()
+	_assert_visual_change("Limb tile inherits selected chitin", scaled_limb, chitin_limb, 0.01)
 	_save(chitin_img, "chitin_after_input.png")
 	_assert_visual_change("Control: Skin Archetype (Scales -> Chitin)", base_img, chitin_img, 0.005)
 

@@ -270,6 +270,7 @@ func _on_back_menu_pressed() -> void:
 func _apply_and_refresh(msg: String) -> void:
 	working_dna.recompute_hash()
 	rig.apply_dna(working_dna)
+	palette.refresh_skin(rig, working_dna)
 	_rebuild_joint_handles()
 	dna_code_input.text = working_dna.to_base64_code()
 

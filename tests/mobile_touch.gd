@@ -57,6 +57,43 @@ func _ready() -> void:
 	call_deferred("run")
 
 
+func _sprint_drain_per_second(creature: CreatureRig) -> float:
+	creature.atp_stamina = 100.0
+	creature._physics_process(1.0 / 60.0)
+	return (100.0 - creature.atp_stamina) * 60.0
+
+
+func _check_displayed_energy(lab) -> void:
+	var creature := preload("res://scenes/creature/creature_rig.tscn").instantiate() as CreatureRig
+	add_child(creature)
+	creature.set_physics_process(false)
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	var previous_rules := WorldSaveManager.active_ruleset
+	for preset in ["sanctuary_diversity", "darwinian_crucible", "coevolutionary_web"]:
+		WorldSaveManager.active_ruleset = load("res://resources/ecology/%s.tres" % preset)
+		for title in lab.palette.CATEGORIES:
+			lab.palette.open_category(title)
+			for kind in lab.palette.CATEGORIES[title]:
+				lab.palette.choose(kind)
+				var dna := CreatureDNA.create_default()
+				creature.apply_dna(dna)
+				var before := _sprint_drain_per_second(creature)
+				dna.parts.append({"part_id": kind, "side": 1})
+				creature.apply_dna(dna)
+				var additional := _sprint_drain_per_second(creature) - before
+				var displayed := -1.0
+				for line in str(lab.palette.details.text).split("\n"):
+					if line.begins_with("Sprint load"):
+						displayed = line.get_slice("+", 1).get_slice(" ", 0).to_float()
+				# The inspector rounds to hundredths, while gameplay uses full precision.
+				check(absf(displayed - additional) < 0.0056, "%s %s sprint cost matches gameplay" % [preset, kind])
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	WorldSaveManager.active_ruleset = previous_rules
+	creature.queue_free()
+
+
 func run() -> void:
 	WorldSaveManager.active_ruleset = null
 	var lab := CREATOR.instantiate()
@@ -142,6 +179,7 @@ func run() -> void:
 			lab._on_undo_part_pressed()
 	lab._select_part(0)
 	check(lab._selection.size() == 2, "Original mirrored eyes remain linked when selected")
+	_check_displayed_energy(lab)
 	lab.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
