@@ -9,12 +9,12 @@ const MIN_SPINE_SEGMENTS := 2
 const MAX_SPINE_SEGMENTS := 24
 
 const PART_CATALOG := {
-	"fin": {"name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
-	"limb": {"name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
-	"mandible": {"name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03},
-	"siphon": {"name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
-	"eye": {"name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
-	"plate": {"name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
+	"fin": {"sprint_atp": 0.5, "name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
+	"limb": {"sprint_atp": 1.0, "name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
+	"mandible": {"sprint_atp": 0.55, "name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03},
+	"siphon": {"sprint_atp": 0.35, "name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
+	"eye": {"sprint_atp": 0.15, "name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
+	"plate": {"sprint_atp": 0.65, "name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
 }
 
 const SKIN_CATALOG := {
@@ -106,6 +106,7 @@ func compute_derived_stats() -> Dictionary:
 	var armor: float = float(skin.get("armor", 6.0))
 	var bite := 5.0
 	var social := 10.0
+	var sprint_atp := 22.0
 	var total_ep: int = int(skin.get("cost", 0))
 	var drag: float = float(skin.get("friction", 0.2))
 	var com_bias := 0.0
@@ -121,6 +122,7 @@ func compute_derived_stats() -> Dictionary:
 		bite += float(def.get("bite", 0.0))
 		social += float(def.get("social", 0.0))
 		drag += float(def.get("drag", 0.0))
+		sprint_atp += float(def.sprint_atp)
 		total_ep += int(def.get("cost", 0))
 		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
 		if off.size() >= 1:
@@ -137,6 +139,7 @@ func compute_derived_stats() -> Dictionary:
 		"social": maxf(0.0, social),
 		"desiccation_resistance": float(skin.get("desiccation_res", 0.15)),
 		"ep_cost": total_ep,
+		"sprint_atp": sprint_atp,
 		"water_speed_mult": water_speed_mult,
 		"land_speed_mult": land_speed_mult,
 		"com_asymmetry": absf(com_bias),

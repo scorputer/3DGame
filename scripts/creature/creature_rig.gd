@@ -709,7 +709,7 @@ func _physics_process(delta: float) -> void:
 	var spd := (move_speed + thrust_bonus) * env_mult * (sprint_multiplier if sprinting else 1.0)
 
 	if sprinting and dir.length() > 0.1:
-		var drain := 22.0 * _get_drain_mult()
+		var drain := float(derived_stats.sprint_atp) * _get_drain_mult()
 		atp_stamina = maxf(0.0, atp_stamina - drain * delta)
 	else:
 		atp_stamina = minf(100.0, atp_stamina + 16.0 * delta)

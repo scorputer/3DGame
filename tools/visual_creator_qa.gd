@@ -111,6 +111,11 @@ func _run_visual_controls_suite() -> void:
 		get_tree().quit(1)
 		return
 
+	_save(get_viewport().get_texture().get_image(), "palette_categories.png")
+	_lab.palette.open_category("Movement")
+	await _wait_frames(4)
+	_save(get_viewport().get_texture().get_image(), "palette_options.png")
+	_lab.palette.show_categories()
 	var base_img := await _capture()
 	_save(base_img, "00_baseline_scales.png")
 

@@ -1,0 +1,147 @@
+extends VBoxContainer
+## Category and option tiles share six one-shot portraits of the actual part meshes.
+signal part_chosen(kind: String)
+
+const CATEGORIES := {
+	"Movement": ["fin", "limb"],
+	"Senses": ["eye", "siphon"],
+	"Defense": ["plate", "mandible"],
+}
+const LABELS := {"fin": "Hydro-fin", "limb": "Limb", "eye": "Eye", "siphon": "Siphon",
+	"plate": "Ridge plate", "mandible": "Jaw set"}
+
+var category := ""
+var selected_kind := ""
+var portraits := {}
+var buttons := {}
+var grid := GridContainer.new()
+var heading := Button.new()
+var details := Label.new()
+
+
+func setup(rig: CreatureRig) -> void:
+	for kind in CreatureDNA.PART_CATALOG:
+		portraits[kind] = _portrait(rig, kind)
+	heading.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	heading.flat = true
+	heading.pressed.connect(show_categories)
+	add_child(heading)
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	add_child(grid)
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.add_theme_font_size_override("font_size", 14)
+	add_child(details)
+	show_categories()
+
+
+func _portrait(rig: CreatureRig, kind: String) -> Texture2D:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(144, 144)
+	viewport.transparent_bg = true
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.msaa_3d = Viewport.MSAA_2X
+	add_child(viewport)
+	var holder := rig._build_sculpted_part({"part_id": kind, "side": 1}, rig.torso_mesh.get_active_material(0))
+	viewport.add_child(holder)
+	var bounds: AABB
+	for child: MeshInstance3D in holder.get_children():
+		var child_box: AABB = child.transform * child.get_aabb()
+		bounds = child_box if not bounds.has_volume() else bounds.merge(child_box)
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = bounds.size.length() * 1.04
+	camera.position = bounds.get_center() + Vector3(1.1, 0.8, 1.5)
+	camera.look_at(bounds.get_center())
+	var env := Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 1.2
+	camera.environment = env
+	var light := DirectionalLight3D.new()
+	viewport.add_child(light)
+	light.rotation_degrees = Vector3(-44, -35, 0)
+	light.light_energy = 1.6
+	return viewport.get_texture()
+
+
+func _reset_grid() -> void:
+	buttons.clear()
+	for child in grid.get_children():
+		grid.remove_child(child)
+		child.queue_free()
+
+
+func show_categories() -> void:
+	category = ""
+	selected_kind = ""
+	_reset_grid()
+	heading.text = "Part categories"
+	heading.disabled = true
+	details.hide()
+	for title: String in CATEGORIES:
+		var tile := _tile(title, title, CATEGORIES[title])
+		tile.pressed.connect(open_category.bind(title))
+	part_chosen.emit("")
+
+
+func open_category(title: String) -> void:
+	category = title
+	_reset_grid()
+	heading.text = "‹  Categories   /   " + title
+	heading.disabled = false
+	for kind: String in CATEGORIES[title]:
+		var tile := _tile(kind, LABELS[kind], [kind])
+		tile.tooltip_text = CreatureDNA.PART_CATALOG[kind].name
+		tile.set_meta("part_id", kind)
+		tile.toggle_mode = true
+		tile.pressed.connect(choose.bind(kind))
+	choose(CATEGORIES[title][0])
+
+
+func choose(kind: String) -> void:
+	selected_kind = kind
+	for key in buttons:
+		buttons[key].set_pressed_no_signal(key == kind)
+	part_chosen.emit(kind)
+
+
+func _tile(key: String, caption: String, kinds: Array) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(80, 80)
+	button.accessibility_name = caption
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#163035") if state == "normal" else Color("#245154")
+		style.border_color = Color("#65d9c0") if state != "normal" else Color("#436167")
+		style.set_border_width_all(2 if state == "pressed" or state == "focus" else 1)
+		style.set_corner_radius_all(8)
+		if state == "focus":
+			style.draw_center = false
+		button.add_theme_stylebox_override(state, style)
+	grid.add_child(button)
+	buttons[key] = button
+	for i in range(kinds.size()):
+		var picture := TextureRect.new()
+		picture.texture = portraits[kinds[i]]
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if kinds.size() == 1:
+			picture.position = Vector2(7, 1)
+			picture.size = Vector2(66, 58)
+		else:
+			picture.position = Vector2(2 + 29 * i, 3 + 11 * i)
+			picture.size = Vector2(48, 43)
+		button.add_child(picture)
+	var label := Label.new()
+	label.text = caption
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.position = Vector2(0, 57)
+	label.size = Vector2(80, 20)
+	label.add_theme_font_size_override("font_size", 13)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(label)
+	return button

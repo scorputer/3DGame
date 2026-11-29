@@ -98,7 +98,8 @@ placeholder_text = "Species Name"
 [node name="SymmetryCheck" type="CheckButton" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
 button_pressed = true
-text = "Bilateral Symmetry"
+text = "Mirror new placements"
+tooltip_text = "Applies to every new part. On the centerline, place one. Existing pairs stay linked."
 
 [node name="PartsVBox" type="VBoxContainer" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2

@@ -69,7 +69,17 @@ func run() -> void:
 	var old_fov := cam.fov
 	get_viewport().push_input(magnitude, true)
 	check(cam.fov < old_fov, "Native magnification reaches the studio camera")
-	var eye_button: Button = lab.parts_container.get_child(4)
+	check(lab.palette.buttons.size() == 3, "Creator opens with three picture categories")
+	var senses: Button = lab.palette.buttons["Senses"]
+	var category_point := senses.get_global_rect().get_center()
+	touch(1, category_point, true)
+	touch(1, category_point, false)
+	await ticks(3)
+	check(lab.palette.category == "Senses", "Tapping a category opens its option tiles")
+	if lab.palette.category != "Senses":
+		get_tree().quit(1)
+		return
+	var eye_button: Button = lab.palette.buttons["eye"]
 	var source := eye_button.get_global_rect().get_center()
 	var fov_before_edge := cam.fov
 	var stage_center := get_viewport().get_visible_rect().size * 0.5
@@ -105,6 +115,32 @@ func run() -> void:
 		check(absf(decoded.parts[before].surface_t - a.surface_t) < 0.0001 and decoded.parts[before].placement == a.placement, "Portable DNA retains continuous placement")
 		lab._on_undo_part_pressed()
 		check(lab.working_dna.parts.size() == before, "Undo removes the complete pair")
+	for title in lab.palette.CATEGORIES:
+		lab.palette.open_category(title)
+		for kind in lab.palette.CATEGORIES[title]:
+			lab.palette.choose(kind)
+			var definition: Dictionary = CreatureDNA.PART_CATALOG[kind]
+			check(lab.palette.details.text.contains(str(definition.name)) and lab.palette.details.text.contains("ATP/s"), "Tile exposes energy and build costs for " + kind)
+			var point_on_side: Vector3 = lab.rig.surface_point(0.5, 0.32)
+			lab.symmetry_check.button_pressed = true
+			var start_stats: Dictionary = lab.working_dna.compute_derived_stats()
+			lab.place_surface(kind, point_on_side)
+			var stats: Dictionary = lab.working_dna.compute_derived_stats()
+			check(stats.ep_cost - start_stats.ep_cost == 2 * definition.cost and is_equal_approx(stats.sprint_atp - start_stats.sprint_atp, 2.0 * definition.sprint_atp), "Pair matches both catalog costs for " + kind)
+			var pair := lab.working_dna.parts.slice(-2) as Array
+			var left: Vector3 = lab.rig.surface_point(pair[0].surface_t, pair[0].surface_angle)
+			var right: Vector3 = lab.rig.surface_point(pair[1].surface_t, pair[1].surface_angle)
+			check(left.reflect(Vector3.RIGHT).is_equal_approx(-right), "Opposite sockets for " + kind)
+			lab._on_undo_part_pressed()
+			lab.place_surface(kind, lab.rig.surface_point(0.5, PI / 2))
+			check(lab.working_dna.parts.size() == before + 1, "Centerline places one " + kind)
+			lab._on_undo_part_pressed()
+			lab.symmetry_check.button_pressed = false
+			lab.place_surface(kind, point_on_side)
+			check(lab.working_dna.parts.size() == before + 1, "Single mode places one " + kind)
+			lab._on_undo_part_pressed()
+	lab._select_part(0)
+	check(lab._selection.size() == 2, "Original mirrored eyes remain linked when selected")
 	lab.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

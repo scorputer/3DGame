@@ -14,7 +14,7 @@ ENGINE_ERROR = re.compile(r"^\s*(?:SCRIPT ERROR|SHADER ERROR|ERROR):", re.M)
 # Every file must come from this invocation, including both sides of the UI check.
 EXPECTED_CAPTURES = {
     "creator_matrix": (
-        "00_baseline_scales", "chitin_after_input", "01_mucous_tadpole_3seg",
+        "00_baseline_scales", "palette_categories", "palette_options", "chitin_after_input", "01_mucous_tadpole_3seg",
         "02_scales_swimmer_8seg", "03_chitin_armored_16seg",
         "04_biolum_serpent_24seg", "05_feathers_glider_10seg",
         *(f"stress_{skin}_{girth:03d}"

@@ -17,6 +17,9 @@ extends Node3D
 @onready var dna_code_input: LineEdit = $CanvasLayer/RootLayout/RightPanel/RightVBox/DnaCodeInput
 @onready var status_label: Label = $CanvasLayer/RootLayout/BottomBar/StatusLabel
 
+var palette := preload("res://scripts/creator/part_palette.gd").new()
+var _tap_kind := ""
+var _inspecting_placement := false
 var touch_navigation := preload("res://scripts/core/touch_navigation.gd").new()
 var working_dna: CreatureDNA = null
 var _orbit_dragging: bool = false
@@ -69,13 +72,31 @@ func _ready() -> void:
 	joints_slider.value_changed.connect(_on_joints_changed)
 	girth_slider.value_changed.connect(_on_girth_changed)
 
-	# Populate Anatomical Part Buttons
-	for pid in CreatureDNA.PART_CATALOG.keys():
-		var def: Dictionary = CreatureDNA.PART_CATALOG[pid]
-		var btn := Button.new()
-		btn.text = "Drag %s (%d EP)" % [str(def.get("name", pid)), int(int(def.get("cost", 0)))]
-		btn.set_meta("part_id", pid)
-		parts_container.add_child(btn)
+	parts_container.add_child(palette)
+	palette.part_chosen.connect(_inspect_option)
+	palette.setup(rig)
+	# Keep the pictures in the left rail and their readout beside the creature.
+	var right := stats_label.get_parent()
+	palette.details.reparent(right)
+	right.move_child(palette.details, 0)
+	palette.details.add_theme_font_size_override("font_size", 16)
+	var totals := Button.new()
+	totals.text = "Creature totals"
+	totals.toggle_mode = true
+	totals.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	totals.tooltip_text = "Show biomechanics and genome details"
+	right.add_child(totals)
+	right.move_child(totals, stats_label.get_index())
+	totals.toggled.connect(stats_label.set_visible)
+	right.get_node("TelemetryHeader").hide()
+	stats_label.hide()
+	var panel := right.get_parent()
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	right.reparent(scroll)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	symmetry_check.toggled.connect(func(_on: bool): _refresh_part_card())
 
 	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ghost.hide()
@@ -92,7 +113,7 @@ func _ready() -> void:
 		var p_path := p_script.resource_path.to_lower() if p_script else ""
 		is_qa_capture = ("visual_creator_qa" in p_name) or ("visualcreatorqa" in p_name) or ("visual_creator_qa" in p_path)
 	set_joint_handles_visible(not is_qa_capture)
-	_apply_and_refresh("Drag a part onto the torso. Tap a placed part to resize it.")
+	_apply_and_refresh("Choose a category to browse parts.")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -157,9 +178,12 @@ func _on_undo_part_pressed() -> void:
 		return
 	var group: int = working_dna.parts.back().get("placement", 0)
 	working_dna.parts.pop_back()
-	if group > 0 and not working_dna.parts.is_empty() and working_dna.parts.back().get("placement", 0) == group:
-		working_dna.parts.pop_back()
+	if group > 0:
+		for index in range(working_dna.parts.size() - 1, -1, -1):
+			if working_dna.parts[index].get("placement", 0) == group:
+				working_dna.parts.remove_at(index)
 	_selection.clear()
+	_inspecting_placement = false
 	_apply_and_refresh("Removed last placement.")
 
 
@@ -194,6 +218,7 @@ func _on_import_code_pressed() -> void:
 		status_label.text = "Invalid LUCA1 Base64 DNA code."
 		return
 	_selection.clear()
+	_inspecting_placement = false
 	working_dna = imported
 	species_input.text = working_dna.species_name
 	length_slider.value = working_dna.spine_length_scale
@@ -225,6 +250,7 @@ func _apply_and_refresh(msg: String) -> void:
 	stats_label.text = (
 		"[b]Genome Hash:[/b] %s\n" % working_dna.genome_hash.substr(0, 12)
 		+ "[b]Total EP Cost:[/b] %d EP\n" % int(st.get("ep_cost", 0))
+		+ "[b]Sprint energy:[/b] %.2f ATP/s\n" % (float(st.sprint_atp) * _metabolic_multiplier())
 		+ "[b]Swim Thrust:[/b] %.1f (%.2fx water)\n" % [float(st.get("thrust", 0.0)), float(st.get("water_speed_mult", 1.0))]
 		+ "[b]1G Land Grip:[/b] %.1f (%.2fx land)\n" % [float(st.get("grip", 0.0)), float(st.get("land_speed_mult", 1.0))]
 		+ "[b]Armor:[/b] %.0f%%\n" % float(st.get("armor", 0.0))
@@ -233,6 +259,7 @@ func _apply_and_refresh(msg: String) -> void:
 		+ "[b]Chief Scientist:[/b] %s" % viability
 	)
 	status_label.text = msg
+	_refresh_part_card()
 
 
 func _build_advanced_sculpt_controls() -> void:
@@ -243,7 +270,7 @@ func _build_advanced_sculpt_controls() -> void:
 	var zoom_label := Label.new()
 	zoom_label.text = "Camera zoom"
 	left_vbox.add_child(zoom_label)
-	left_vbox.move_child(zoom_label, parts_container.get_index())
+	left_vbox.move_child(zoom_label, skin_option.get_index() + 1)
 	var zoom := HSlider.new()
 	zoom.name = "CameraZoom"
 	zoom.min_value = 20
@@ -417,7 +444,7 @@ func _input(event: InputEvent) -> void:
 			if _begin_drag(event.position, id):
 				get_viewport().set_input_as_handled()
 		elif id == _pointer:
-			if not event.canceled and event.position.distance_to(_drag_origin) > 5 and not touch_navigation._over_ui(event.position):
+			if not event.canceled and not touch_navigation._over_ui(event.position) and (_editing < 0 or event.position.distance_to(_drag_origin) > 5):
 				var hit := _raycast_layer(event.position, 32768)
 				if not hit.is_empty():
 					place_surface(_armed_part_id, rig.to_local(hit.position))
@@ -434,19 +461,27 @@ func _begin_drag(point: Vector2, id: int) -> bool:
 	_editing = -1
 	_armed_part_id = ""
 	if scroll.get_global_rect().has_point(point):
-		for button in parts_container.get_children():
-			if button.get_global_rect().has_point(point):
+		for button: Button in palette.buttons.values():
+			if button.has_meta("part_id") and button.get_global_rect().has_point(point):
 				_armed_part_id = button.get_meta("part_id")
+				palette.choose(_armed_part_id)
+				_tap_kind = _armed_part_id
 				break
 	if _armed_part_id.is_empty():
 		if touch_navigation._over_ui(point) or touch_navigation.pinched:
 			return false
 		var hit := _raycast_layer(point, 131072)
 		if hit.is_empty():
-			return false
+			if _tap_kind == "" or _raycast_layer(point, 32768).is_empty():
+				return false
+			_armed_part_id = _tap_kind
+			_pointer = id
+			_drag_origin = point
+			return true
 		_editing = hit.collider.get_meta("part_index")
-		if _editing >= working_dna.parts.size():
+		if _editing < 0 or _editing >= working_dna.parts.size():
 			return false
+		_tap_kind = ""
 		_select_part(_editing)
 		_armed_part_id = working_dna.parts[_editing].part_id
 	_pointer = id
@@ -466,12 +501,35 @@ func _select_part(index: int) -> void:
 	_selection.assign([index])
 	var part: Dictionary = working_dna.parts[index]
 	var group: int = part.get("placement", 0)
+	if group == 0 and not part.has("surface_t") and int(part.get("side", 0)) != 0:
+		# Earlier genomes store left/right copies as opposite bone offsets.
+		# Link an unambiguous reflected copy when selecting that legacy pair.
+		var offset: Array = part.get("offset", [0, 0, 0])
+		var matches: Array[int] = []
+		for i in range(working_dna.parts.size()):
+			var other: Dictionary = working_dna.parts[i]
+			if other.has("surface_t") or other.part_id != part.part_id or other.get("bone_name") != part.get("bone_name"):
+				continue
+			var o: Array = other.get("offset", [0, 0, 0])
+			if other.get("side", 0) == -part.side and is_equal_approx(float(o[0]), -float(offset[0])) and is_equal_approx(float(o[1]), float(offset[1])) and is_equal_approx(float(o[2]), float(offset[2])):
+				matches.append(i)
+		if matches.size() == 1:
+			_selection.append(matches[0])
 	if group > 0:
 		for i in range(working_dna.parts.size()):
 			if i != index and working_dna.parts[i].get("placement", 0) == group:
 				_selection.append(i)
+	for title in palette.CATEGORIES:
+		if part.part_id in palette.CATEGORIES[title]:
+			if palette.category != title:
+				palette.open_category(title)
+			palette.choose(part.part_id)
+			break
+	_tap_kind = ""
+	_inspecting_placement = true
+	_refresh_part_card()
 	_part_scale_slider.set_value_no_signal(part.get("scale", 1.0))
-	status_label.text = "Selected %s. Drag to move or use Part Scale." % part.part_id
+	status_label.text = "Editing %s · %s" % [part.part_id, "linked pair" if _selection.size() == 2 else "single part"]
 
 
 func _resize_selected(value: float) -> void:
@@ -489,14 +547,62 @@ func place_surface(kind: String, point: Vector3) -> void:
 		for existing in working_dna.parts:
 			group = maxi(group, int(existing.get("placement", 0)) + 1)
 		_selection.clear()
-		var count := 2 if symmetry_check.button_pressed and absf(point.x) > 0.005 else 1
+		var count := 2 if symmetry_check.button_pressed and absf(cos(uv.y)) > 0.015 else 1
 		for i in range(count):
 			_selection.append(working_dna.parts.size())
 			working_dna.parts.append({"part_id": kind, "placement": group,
 				"scale": _part_scale_slider.value, "color_hex": _part_tint})
+	if _editing >= 0 and _selection.size() == 2 and not working_dna.parts[_editing].has("surface_t"):
+		var group := 1
+		for existing in working_dna.parts:
+			group = maxi(group, int(existing.get("placement", 0)) + 1)
+		for index in _selection:
+			working_dna.parts[index].placement = group
 	for i in range(_selection.size()):
 		var part: Dictionary = working_dna.parts[_selection[i]]
 		part.surface_t = uv.x
 		part.surface_angle = uv.y if i == 0 else PI - uv.y
 		part.side = 1 if cos(part.surface_angle) >= 0.0 else -1
-	_apply_and_refresh("Placed %s. Drag again to move or use Part Scale." % kind)
+	_tap_kind = ""
+	var result := "Linked pair" if _selection.size() == 2 else "Single part"
+	_apply_and_refresh("%s · %s" % [CreatureDNA.PART_CATALOG[kind].name, result])
+
+func _inspect_option(kind: String) -> void:
+	_inspecting_placement = false
+	_tap_kind = kind
+	_refresh_part_card()
+	if kind != "":
+		status_label.text = "Drag the part or tap an open spot on the torso."
+
+
+func _refresh_part_card() -> void:
+	var kind := palette.selected_kind
+	if kind.is_empty() or working_dna == null:
+		return
+	var part: Dictionary = CreatureDNA.PART_CATALOG[kind]
+	var multiplier := _metabolic_multiplier()
+	var count := 2 if symmetry_check.button_pressed else 1
+	var lines := PackedStringArray([str(part.name), "", "Per part", "DNA cost   %d EP" % int(part.cost),
+		"Sprint load   +%.2f ATP/s" % (float(part.sprint_atp) * multiplier), ""])
+	var impacts := PackedStringArray()
+	for stat in ["thrust", "grip", "armor", "bite", "social", "drag"]:
+		if float(part[stat]) != 0.0:
+			var title: String = {"thrust": "Swim thrust", "grip": "Land grip", "drag": "Water drag"}.get(stat, str(stat).capitalize())
+			impacts.append(("%s %+.2f" if stat == "drag" else "%s %+.0f") % [title, float(part[stat])])
+	lines.append("\n".join(impacts))
+	lines.append("")
+	if _inspecting_placement and not _selection.is_empty():
+		count = _selection.size()
+	if count == 2:
+		lines.append("Pair   %d EP / +%.2f ATP/s" % [int(part.cost) * 2, float(part.sprint_atp) * multiplier * 2])
+		if not _inspecting_placement:
+			lines.append("Centerline places one.")
+	else:
+		lines.append("Single placement")
+	palette.details.text = "\n".join(lines)
+	palette.details.show()
+
+
+func _metabolic_multiplier() -> float:
+	var rules := WorldSaveManager.active_ruleset
+	return rules.metabolic_drain_mult if rules else 1.0
