@@ -27,3 +27,13 @@ Each run prints a fresh evidence directory. On a pull request targeting
 `godot472`, open the **Godot 4.7.2 regression and visual QA** run and download
 **godot-qa-evidence** for the stage logs, the before/after skin selection and
 the biome views. The process exits with code 1 for a failed check or missing capture.
+
+On a touchscreen, spread two fingers over the creature preview or world to zoom
+in and pinch them together to zoom out. In the world, drag one finger across
+the play area and hold to walk. Lift to stop. A second finger switches from
+walking to zooming. Lift both fingers to start walking again.
+
+The mobile-touch regression scene sends indexed touch and drag events through
+Godot input, checks the active camera's projection and measures the spawned
+player's movement. Run it alone after importing the project with
+`godot --headless --fixed-fps 60 res://tests/mobile_touch.tscn`.

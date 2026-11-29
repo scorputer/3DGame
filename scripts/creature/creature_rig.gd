@@ -9,6 +9,9 @@ extends CharacterBody3D
 @export var water_level_y: float = 0.25
 @export var preview_mode: bool = false
 
+const TouchNavigation := preload("res://scripts/core/touch_navigation.gd")
+var touch_navigation: TouchNavigation
+
 var active_dna: CreatureDNA = null
 var derived_stats: Dictionary = {}
 var integrity_hp: float = 100.0
@@ -36,6 +39,10 @@ func _ready() -> void:
 	apply_dna(active_dna)
 	if camera:
 		camera.current = (not preview_mode) and is_multiplayer_authority()
+		if not preview_mode and is_multiplayer_authority():
+			touch_navigation = TouchNavigation.new()
+			touch_navigation.walking = true
+			camera.add_child(touch_navigation)
 
 
 func apply_dna(dna: CreatureDNA) -> void:
@@ -594,6 +601,9 @@ func _physics_process(delta: float) -> void:
 		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
 	)
 	var dir := Vector3(input_vec.x, 0.0, input_vec.y).normalized()
+	if touch_navigation and touch_navigation.movement.length_squared() > 0.0:
+		var stick := touch_navigation.movement
+		dir = Vector3(stick.x, 0.0, stick.y)
 	var sprinting := Input.is_action_pressed("sprint") and atp_stamina > 5.0
 	var env_mult: float = derived_stats.get("water_speed_mult", 1.0) if is_submerged else derived_stats.get("land_speed_mult", 0.7)
 	var thrust_bonus: float = float(derived_stats.get("thrust", 20.0)) * 0.08

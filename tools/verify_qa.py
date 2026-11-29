@@ -80,7 +80,13 @@ def main():
     startup = run(
         "startup", [GODOT, "--headless", "--quit-after", "5"], output, env,
     )
-    passed = units and startup
+    touch = run(
+        "mobile-touch",
+        [GODOT, "--headless", "--fixed-fps", "60",
+         "res://tests/mobile_touch.tscn"],
+        output, env, r"=== MOBILE TOUCH SUMMARY: 0 failed ===",
+    )
+    passed = units and startup and touch
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),

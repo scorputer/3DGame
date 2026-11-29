@@ -18,6 +18,7 @@ extends Node3D
 @onready var dna_code_input: LineEdit = $CanvasLayer/RootLayout/RightPanel/RightVBox/DnaCodeInput
 @onready var status_label: Label = $CanvasLayer/RootLayout/BottomBar/StatusLabel
 
+var touch_navigation := preload("res://scripts/core/touch_navigation.gd").new()
 var working_dna: CreatureDNA = null
 var _orbit_dragging: bool = false
 var _last_mouse_pos: Vector2 = Vector2.ZERO
@@ -32,6 +33,7 @@ var _show_handles_check: CheckButton = null
 
 
 func _ready() -> void:
+	$StudioCamera.add_child(touch_navigation)
 	rig.preview_mode = true
 	var ped := get_node_or_null("StudioStage/Pedestal") as MeshInstance3D
 	if ped:
@@ -88,6 +90,9 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouse and touch_navigation.pinched:
+		_orbit_dragging = false
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			_adjust_selected_joint_radius(0.08)
