@@ -35,6 +35,7 @@ shape = SubResource("CapsuleShape3D_body")
 [node name="Skeleton3D" type="Skeleton3D" parent="."]
 
 [node name="ProceduralGaitModifier" type="SkeletonModifier3D" parent="Skeleton3D"]
+active = false
 script = ExtResource("2_mod")
 
 [node name="TorsoMesh" type="MeshInstance3D" parent="Skeleton3D"]

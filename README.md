@@ -37,3 +37,10 @@ The mobile-touch regression scene sends indexed touch and drag events through
 Godot input, checks the active camera's projection and measures the spawned
 player's movement. Run it alone after importing the project with
 `godot --headless --fixed-fps 60 res://tests/mobile_touch.tscn`.
+
+In the creator, drag a part from the palette onto the torso. Symmetry adds its
+partner across the body. Drag a placed part by its base to reposition it, or
+select it and adjust Part Scale. Undo removes the last placement together with
+its mirror. Use Camera zoom if your device does not deliver pinch gestures.
+New DNA stores surface coordinates, so changing spine joint count, girth or
+skin retains the placement. The torso and mounted parts hold a fixed pose.

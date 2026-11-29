@@ -62,6 +62,31 @@ func run() -> void:
 	add_child(lab)
 	await ticks(2)
 	pinch("Creator")
+	var cam := get_viewport().get_camera_3d()
+	var magnitude := InputEventMagnifyGesture.new()
+	magnitude.position = get_viewport().get_visible_rect().size * 0.5
+	magnitude.factor = 1.3
+	var old_fov := cam.fov
+	get_viewport().push_input(magnitude, true)
+	check(cam.fov < old_fov, "Native magnification reaches the studio camera")
+	var eye_button: Button = lab.parts_container.get_child(4)
+	var source := eye_button.get_global_rect().get_center()
+	var target := cam.unproject_position(lab.rig.to_global(lab.rig.surface_point(0.315, 0.5)))
+	var before: int = lab.working_dna.parts.size()
+	touch(4, source, true)
+	drag(4, target, target - source)
+	touch(4, target, false)
+	check(lab.working_dna.parts.size() == before + 2, "Palette touch drag creates a mirrored pair")
+	if lab.working_dna.parts.size() == before + 2:
+		var a: Dictionary = lab.working_dna.parts[before]
+		var b: Dictionary = lab.working_dna.parts[before + 1]
+		check(a.part_id == "eye" and a.side == -b.side and is_equal_approx(a.surface_t, b.surface_t), "Eyes share a mirrored surface location")
+		lab._part_scale_slider.value = 1.55
+		check(is_equal_approx(a.scale, 1.55) and is_equal_approx(b.scale, 1.55), "Resizing updates both eyes")
+		var decoded := CreatureDNA.from_base64_code(lab.working_dna.to_base64_code())
+		check(absf(decoded.parts[before].surface_t - a.surface_t) < 0.0001 and decoded.parts[before].placement == a.placement, "Portable DNA retains continuous placement")
+		lab._on_undo_part_pressed()
+		check(lab.working_dna.parts.size() == before, "Undo removes the complete pair")
 	lab.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

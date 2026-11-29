@@ -76,6 +76,26 @@ func _sample_torso_radii(t: float) -> Vector2:
 	return Vector2(rx, ry)
 
 
+func surface_point(t: float, angle: float) -> Vector3:
+	var radii := _sample_torso_radii(t)
+	var height := sin(angle) * radii.y
+	if height < 0.0:
+		height *= 0.82
+	else:
+		height += 0.035 * pow(maxf(0.0, sin(angle)), 4.0) * sin(t * PI)
+	return _sample_spine_center(t) + Vector3(cos(angle) * radii.x, height, 0)
+
+
+func surface_coordinates(point: Vector3) -> Vector2:
+	var length := 1.85 * active_dna.spine_length_scale
+	var t := clampf(0.5 - point.z / length, 0.0, 1.0)
+	var delta := point - _sample_spine_center(t)
+	var radii := _sample_torso_radii(t)
+	var y := delta.y / (0.82 if delta.y < 0.0 else 1.0)
+	var angle := atan2(y / radii.y, delta.x / radii.x)
+	return Vector2(t, angle)
+
+
 func _build_organic_torso_mesh() -> void:
 	if torso_mesh == null or active_dna == null:
 		return
@@ -89,20 +109,9 @@ func _build_organic_torso_mesh() -> void:
 
 	for r in range(rings + 1):
 		var t := float(r) / float(rings)
-		var center := _sample_spine_center(t)
-		var radii := _sample_torso_radii(t)
 		var ring_pts: Array[Vector3] = []
-		for s in range(radial + 1):
-			var u := float(s) / float(radial)
-			var ang := u * TAU
-			var cx := cos(ang) * radii.x
-			var cy := sin(ang) * radii.y
-			# Slightly flatten the ventral belly and add a subtle dorsal keel
-			if cy < 0.0:
-				cy *= 0.82
-			else:
-				cy += 0.035 * pow(maxf(0.0, sin(ang)), 4.0) * sin(t * PI)
-			ring_pts.append(center + Vector3(cx, cy, 0.0))
+		for sector in range(radial + 1):
+			ring_pts.append(surface_point(t, TAU * sector / radial))
 		grid.append(ring_pts)
 
 	for r in range(rings):
@@ -131,6 +140,7 @@ func _build_organic_torso_mesh() -> void:
 	if preview_mode:
 		var old_rc := torso_mesh.get_node_or_null("SculptRaycastBody")
 		if old_rc:
+			torso_mesh.remove_child(old_rc)
 			old_rc.queue_free()
 		var rc_body := StaticBody3D.new()
 		rc_body.name = "SculptRaycastBody"
@@ -232,7 +242,8 @@ func _rebuild_skeleton_and_parts() -> void:
 	if skeleton == null:
 		return
 	for child in skeleton.get_children():
-		if child is BoneAttachment3D:
+		if child is BoneAttachment3D or child.has_meta("surface_part"):
+			skeleton.remove_child(child)
 			child.queue_free()
 	skeleton.clear_bones()
 
@@ -259,9 +270,15 @@ func _rebuild_skeleton_and_parts() -> void:
 		if skeleton.find_bone(target_bone) == -1:
 			target_bone = "spine_0"
 
-		var attachment := BoneAttachment3D.new()
+		var attachment: Node3D
+		if p.has("surface_t"):
+			attachment = Node3D.new()
+			attachment.set_meta("surface_part", true)
+		else:
+			var legacy_attachment := BoneAttachment3D.new()
+			legacy_attachment.bone_name = target_bone
+			attachment = legacy_attachment
 		attachment.name = "PartAttach_%d_%s" % [p_idx, str(p.get("part_id", "part"))]
-		attachment.bone_name = target_bone
 		skeleton.add_child(attachment)
 
 		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
@@ -277,14 +294,36 @@ func _rebuild_skeleton_and_parts() -> void:
 
 		var snap := _snap_to_torso_surface(b_t, raw_pos, pid_str, p_side)
 		var snapped_pos: Vector3 = snap["pos"]
+		if p.has("surface_t"):
+			var t := clampf(float(p.surface_t), 0.0, 1.0)
+			var angle := float(p.surface_angle)
+			snapped_pos = surface_point(t, angle)
 		var bone_center_y := _sample_spine_center(b_t).y
-		var hip_height := maxf(0.18, bone_center_y + snapped_pos.y)
+		var hip_height := maxf(0.18, snapped_pos.y if p.has("surface_t") else bone_center_y + snapped_pos.y)
 
 		var part_node := _build_sculpted_part(p, skin_mat, hip_height, scl)
 		part_node.position = snapped_pos
 		part_node.rotation_degrees = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
 		part_node.scale = Vector3.ONE * scl
 		attachment.add_child(part_node)
+		if pid_str == "eye" and p.has("surface_t"):
+			var angle := float(p.surface_angle)
+			var t := float(p.surface_t)
+			var across := surface_point(t, angle + 0.001) - surface_point(t, angle - 0.001)
+			var along := surface_point(minf(1.0, t + 0.001), angle) - surface_point(maxf(0.0, t - 0.001), angle)
+			var outward := along.cross(across).normalized()
+			part_node.get_child(1).position = outward * 0.10
+		if preview_mode:
+			var pick := StaticBody3D.new()
+			pick.collision_layer = 131072
+			pick.collision_mask = 0
+			pick.set_meta("part_index", p_idx)
+			var shape := CollisionShape3D.new()
+			var sphere := SphereShape3D.new()
+			sphere.radius = 0.13
+			shape.shape = sphere
+			pick.add_child(shape)
+			part_node.add_child(pick)
 
 
 func _make_limb_segment(p_from: Vector3, p_to: Vector3, radius: float, mat: Material) -> MeshInstance3D:

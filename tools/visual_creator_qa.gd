@@ -141,8 +141,8 @@ func _run_visual_controls_suite() -> void:
 
 	# 5. Test Spine Joints Control (4 -> 16 joints) & Part Attachment
 	_lab._on_joints_changed(16.0)
-	_lab._on_add_part("limb")
-	_lab._on_add_part("plate")
+	_lab.place_surface("limb", _lab.rig.surface_point(0.42, -0.3))
+	_lab.place_surface("plate", _lab.rig.surface_point(0.67, PI / 2))
 	var parts_img := await _capture()
 	_assert_visual_change("Control: 16 Joints + Limb & Dorsal Plate Attach", girth_img, parts_img, 0.003)
 
@@ -164,5 +164,66 @@ func _run_visual_controls_suite() -> void:
 		var shot := await _capture()
 		_save(shot, str(p["file"]))
 
+	await _stress_surface_placements()
 	print("=== VISUAL CONTROLS QA SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
+
+
+func _stress_surface_placements() -> void:
+	var dna: CreatureDNA = _lab.working_dna
+	dna.parts.clear()
+	dna.spine_segment_count = 12
+	dna.spine_length_scale = 1.4
+	dna.spine_arch = 0.18
+	dna.segment_radii = []
+	# Three longitudinal stations per part class, on both sides of the body.
+	var catalog := CreatureDNA.PART_CATALOG.keys()
+	for station in range(18):
+		var angle := -0.4 + 0.28 * (station % 6)
+		for side in [1, -1]:
+			dna.parts.append({
+				"part_id": catalog[station % catalog.size()],
+				"surface_t": 0.12 + station * 0.043,
+				"surface_angle": angle if side == 1 else PI - angle,
+				"placement": station + 1, "side": side,
+				"scale": [0.45, 1.0, 1.8][station / 6],
+			})
+	var rig: CreatureRig = _lab.rig
+	for skin in CreatureDNA.SKIN_CATALOG:
+		dna.apply_skin_defaults(skin)
+		for girth: float in [0.4, 1.0, 2.2]:
+			dna.body_girth_scale = girth
+			rig.apply_dna(dna)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var origins: Array[Vector3] = []
+			var valid := true
+			for i in range(dna.parts.size()):
+				var part: Dictionary = dna.parts[i]
+				var socket := rig.skeleton.get_node("PartAttach_%d_%s" % [i, part.part_id]).get_child(0) as Node3D
+				origins.append(rig.to_local(socket.global_position))
+				var contact := rig.surface_point(part.surface_t, part.surface_angle)
+				valid = valid and origins[i].distance_to(contact) < 0.002
+				if part.part_id == "eye":
+					# Cast against the actual triangle mesh. The pupil center must
+					# sit in front of the skin at the same longitudinal position.
+					var pupil := socket.get_child(1) as MeshInstance3D
+					var eye := rig.to_local(pupil.global_position)
+					var radial := eye - rig._sample_spine_center(rig.surface_coordinates(eye).x)
+					radial.z = 0
+					var ray := PhysicsRayQueryParameters3D.create(rig.to_global(eye + radial.normalized() * 3), rig.to_global(eye - radial.normalized() * 2), 32768)
+					var hit := rig.get_world_3d().direct_space_state.intersect_ray(ray)
+					valid = valid and not hit.is_empty()
+					if not hit.is_empty():
+						valid = valid and (eye - rig.to_local(hit.position)).dot(radial.normalized()) > 0
+			var shot := await _capture()
+			for i in range(dna.parts.size()):
+				var socket := rig.skeleton.get_node("PartAttach_%d_%s" % [i, dna.parts[i].part_id]).get_child(0) as Node3D
+				valid = valid and origins[i].distance_to(rig.to_local(socket.global_position)) < 0.002
+			var filename := "stress_%s_%03d" % [skin, roundi(100 * girth)]
+			_save(shot, filename + ".png")
+			if valid:
+				_passed += 1
+			else:
+				_failed += 1
+				printerr("[VisualQA FAIL] Surface stability or eye clearance: ", filename)

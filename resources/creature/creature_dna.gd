@@ -192,6 +192,10 @@ func _canonical_parts() -> Array:
 			"scale": snappedf(float(p.get("scale", 1.0)), 0.01),
 			"side": int(p.get("side", 0)),
 		})
+		if p.has("surface_t"):
+			norm.back()["surface_t"] = snappedf(clampf(float(p.surface_t), 0.0, 1.0), 0.00001)
+			norm.back()["surface_angle"] = snappedf(float(p.surface_angle), 0.00001)
+			norm.back()["placement"] = int(p.get("placement", 0))
 	return norm
 
 

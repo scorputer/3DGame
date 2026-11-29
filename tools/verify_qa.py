@@ -17,6 +17,9 @@ EXPECTED_CAPTURES = {
         "00_baseline_scales", "chitin_after_input", "01_mucous_tadpole_3seg",
         "02_scales_swimmer_8seg", "03_chitin_armored_16seg",
         "04_biolum_serpent_24seg", "05_feathers_glider_10seg",
+        *(f"stress_{skin}_{girth:03d}"
+          for skin in ("mucous", "scales", "chitin", "biolum", "feathers")
+          for girth in (40, 100, 220)),
     ),
     "biome_bench": (
         "01_creature_macro_closeup", "02_devonian_shoreline_wide",

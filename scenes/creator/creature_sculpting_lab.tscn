@@ -95,6 +95,15 @@ text = "3D CREATURE SCULPTING LAB"
 layout_mode = 2
 placeholder_text = "Species Name"
 
+[node name="SymmetryCheck" type="CheckButton" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+button_pressed = true
+text = "Bilateral Symmetry"
+
+[node name="PartsVBox" type="VBoxContainer" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
 [node name="SkinLabel" type="Label" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
 text = "Skin PBR Archetype:"
@@ -144,22 +153,6 @@ min_value = 0.4
 max_value = 2.2
 step = 0.05
 value = 1.0
-
-[node name="BoneLabel" type="Label" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-text = "Attach New Part To Bone:"
-
-[node name="BoneOption" type="OptionButton" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-
-[node name="SymmetryCheck" type="CheckButton" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-button_pressed = true
-text = "Bilateral Symmetry"
-
-[node name="PartsVBox" type="VBoxContainer" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-theme_override_constants/separation = 3
 
 [node name="UndoPartBtn" type="Button" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2

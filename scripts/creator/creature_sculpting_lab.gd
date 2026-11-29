@@ -1,13 +1,12 @@
 extends Node3D
 ## In-Engine 3D Creature Sculpting Lab Controller.
-## Edits CreatureDNA live, attaches parts onto Skeleton3D bones via BoneAttachment3D,
+## Edits CreatureDNA live, places mirrored parts on the torso surface,
 ## displays deterministic trade-off telemetry, and exports .luca.json, Base64, and PNG Cards.
 
 @onready var turntable: Node3D = $StudioStage/Turntable
 @onready var rig: CreatureRig = $StudioStage/Turntable/CreatureRig
 @onready var species_input: LineEdit = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/SpeciesNameInput
 @onready var skin_option: OptionButton = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/SkinOption
-@onready var bone_option: OptionButton = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/BoneOption
 @onready var symmetry_check: CheckButton = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/SymmetryCheck
 @onready var length_slider: HSlider = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/LengthSlider
 @onready var arch_slider: HSlider = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/ArchSlider
@@ -24,7 +23,11 @@ var _orbit_dragging: bool = false
 var _last_mouse_pos: Vector2 = Vector2.ZERO
 var _selected_joint_idx: int = 1
 var _armed_part_id: String = ""
-var _surface_place_check: CheckButton = null
+var _pointer := -2 # -1 is the mouse, nonnegative IDs belong to fingers.
+var _drag_origin := Vector2.ZERO
+var _editing := -1
+var _selection: Array[int] = []
+var _ghost := Label.new()
 var _part_scale_slider: HSlider = null
 var _part_color_picker: ColorPickerButton = null
 var _joint_radius_slider: HSlider = null
@@ -55,7 +58,6 @@ func _ready() -> void:
 			skin_option.selected = idx
 	skin_option.item_selected.connect(_on_skin_selected)
 
-	_rebuild_bone_dropdown()
 
 	length_slider.value = working_dna.spine_length_scale
 	arch_slider.value = working_dna.spine_arch
@@ -70,10 +72,13 @@ func _ready() -> void:
 	for pid in CreatureDNA.PART_CATALOG.keys():
 		var def: Dictionary = CreatureDNA.PART_CATALOG[pid]
 		var btn := Button.new()
-		btn.text = "+ %s (%d EP)" % [str(def.get("name", pid)), int(int(def.get("cost", 0)))]
-		btn.pressed.connect(_on_add_part.bind(pid))
+		btn.text = "Drag %s (%d EP)" % [str(def.get("name", pid)), int(int(def.get("cost", 0)))]
+		btn.set_meta("part_id", pid)
 		parts_container.add_child(btn)
 
+	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ghost.hide()
+	$CanvasLayer.add_child(_ghost)
 	_build_advanced_sculpt_controls()
 	_joint_handles_root = Node3D.new()
 	_joint_handles_root.name = "JointHandles"
@@ -86,7 +91,7 @@ func _ready() -> void:
 		var p_path := p_script.resource_path.to_lower() if p_script else ""
 		is_qa_capture = ("visual_creator_qa" in p_name) or ("visualcreatorqa" in p_name) or ("visual_creator_qa" in p_path)
 	set_joint_handles_visible(not is_qa_capture)
-	_apply_and_refresh("Sculpting Lab ready. Click 3D joint rings to resize; enable Click-to-Place to snap parts.")
+	_apply_and_refresh("Drag a part onto the torso. Tap a placed part to resize it.")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -104,9 +109,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.pressed:
 				if _try_pick_joint_handle(event.position):
 					return
-				if _surface_place_check and _surface_place_check.button_pressed and not _armed_part_id.is_empty():
-					if _try_place_part_on_surface(event.position):
-						return
+
 			_orbit_dragging = event.pressed
 			_last_mouse_pos = event.position
 	elif event is InputEventMouseMotion and _orbit_dragging:
@@ -133,20 +136,8 @@ func _on_length_changed(val: float) -> void:
 	_apply_and_refresh("Spine length scale: %.2fx" % val)
 
 
-func _rebuild_bone_dropdown() -> void:
-	var prev_sel := bone_option.selected
-	bone_option.clear()
-	var segs := clampi(working_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
-	for idx in range(segs):
-		var tag := "Head" if idx == 0 else ("Tail" if idx == segs - 1 else "Segment %d" % idx)
-		bone_option.add_item("spine_%d (%s)" % [idx, tag])
-		bone_option.set_item_metadata(idx, "spine_%d" % idx)
-	bone_option.selected = clampi(prev_sel if prev_sel >= 0 else 1, 0, segs - 1)
-
-
 func _on_joints_changed(val: float) -> void:
 	working_dna.spine_segment_count = int(val)
-	_rebuild_bone_dropdown()
 	_apply_and_refresh("Spine joints: %d" % int(val))
 
 
@@ -160,42 +151,15 @@ func _on_arch_changed(val: float) -> void:
 	_apply_and_refresh("Spine arch curvature: %.2f" % val)
 
 
-func _on_add_part(part_id: String) -> void:
-	if _surface_place_check and _surface_place_check.button_pressed:
-		_armed_part_id = part_id
-		status_label.text = "Armed '%s': click anywhere on the 3D body to snap-place!" % part_id
-		return
-	var target_bone: String = bone_option.get_item_metadata(bone_option.selected)
-	var is_center := part_id in ["mandible", "siphon", "plate"]
-	var off_x := 0.0 if is_center else 0.42
-	var off_y := 0.34 if part_id == "plate" else (-0.12 if part_id == "limb" else 0.12)
-	var off_z := 0.38 if part_id in ["mandible", "siphon"] else 0.0
-
-	working_dna.parts.append({
-		"part_id": part_id,
-		"bone_name": target_bone,
-		"offset": [off_x, off_y, off_z],
-		"rot_deg": [0.0, 0.0, 0.0],
-		"scale": 1.0,
-		"side": 0 if is_center else 1,
-	})
-	if symmetry_check.button_pressed and not is_center:
-		working_dna.parts.append({
-			"part_id": part_id,
-			"bone_name": target_bone,
-			"offset": [-off_x, off_y, off_z],
-			"rot_deg": [0.0, 0.0, 0.0],
-			"scale": 1.0,
-			"side": -1,
-		})
-	_apply_and_refresh("Attached %s to %s" % [CreatureDNA.PART_CATALOG[part_id]["name"], target_bone])
-
-
 func _on_undo_part_pressed() -> void:
 	if working_dna.parts.is_empty():
 		return
+	var group: int = working_dna.parts.back().get("placement", 0)
 	working_dna.parts.pop_back()
-	_apply_and_refresh("Removed last attached part.")
+	if group > 0 and not working_dna.parts.is_empty() and working_dna.parts.back().get("placement", 0) == group:
+		working_dna.parts.pop_back()
+	_selection.clear()
+	_apply_and_refresh("Removed last placement.")
 
 
 func _on_export_json_pressed() -> void:
@@ -228,6 +192,7 @@ func _on_import_code_pressed() -> void:
 	if imported == null:
 		status_label.text = "Invalid LUCA1 Base64 DNA code."
 		return
+	_selection.clear()
 	working_dna = imported
 	species_input.text = working_dna.species_name
 	length_slider.value = working_dna.spine_length_scale
@@ -274,6 +239,19 @@ func _build_advanced_sculpt_controls() -> void:
 	if left_vbox == null:
 		return
 	left_vbox.custom_minimum_size.x = 256.0
+	var zoom_label := Label.new()
+	zoom_label.text = "Camera zoom"
+	left_vbox.add_child(zoom_label)
+	left_vbox.move_child(zoom_label, parts_container.get_index())
+	var zoom := HSlider.new()
+	zoom.name = "CameraZoom"
+	zoom.min_value = 20
+	zoom.max_value = 90
+	zoom.value = 110 - $StudioCamera.fov
+	zoom.value_changed.connect(func(value: float): $StudioCamera.fov = 110 - value)
+	touch_navigation.zoom_changed.connect(func(fov: float): zoom.set_value_no_signal(110 - fov))
+	left_vbox.add_child(zoom)
+	left_vbox.move_child(zoom, zoom_label.get_index() + 1)
 	if symmetry_check:
 		symmetry_check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var j_lbl := Label.new()
@@ -295,12 +273,6 @@ func _build_advanced_sculpt_controls() -> void:
 	_show_handles_check.toggled.connect(set_joint_handles_visible)
 	left_vbox.add_child(_show_handles_check)
 
-	_surface_place_check = CheckButton.new()
-	_surface_place_check.text = "Click-to-Place Parts on 3D Body"
-	_surface_place_check.button_pressed = false
-	_surface_place_check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	left_vbox.add_child(_surface_place_check)
-
 	var s_lbl := Label.new()
 	s_lbl.text = "Placed Part Scale:"
 	left_vbox.add_child(s_lbl)
@@ -311,6 +283,9 @@ func _build_advanced_sculpt_controls() -> void:
 	_part_scale_slider.step = 0.05
 	_part_scale_slider.value = 1.0
 	left_vbox.add_child(_part_scale_slider)
+	left_vbox.move_child(s_lbl, parts_container.get_index() + 1)
+	left_vbox.move_child(_part_scale_slider, s_lbl.get_index() + 1)
+	_part_scale_slider.value_changed.connect(_resize_selected)
 
 	var c_row := HBoxContainer.new()
 	var c_lbl := Label.new()
@@ -420,37 +395,106 @@ func _try_pick_joint_handle(screen_pos: Vector2) -> bool:
 	return false
 
 
-func _try_place_part_on_surface(screen_pos: Vector2) -> bool:
-	var hit := _raycast_layer(screen_pos, 32768)
-	if hit.is_empty():
-		return false
-	var world_pos: Vector3 = hit.get("position", Vector3.ZERO)
-	var local_pos := rig.to_local(world_pos)
-	var bone_idx := rig.find_nearest_spine_bone(local_pos)
-	var bone_pos := rig.get_spine_joint_local_pos(bone_idx)
-	var rel_off := local_pos - bone_pos
-	var scl := _part_scale_slider.value if _part_scale_slider else 1.0
-	var hex := _part_color_picker.color.to_html(false) if _part_color_picker else ""
-	var side_val := 1 if local_pos.x >= 0.0 else -1
+func _input(event: InputEvent) -> void:
+	if not is_node_ready():
+		return
+	var id := -1
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		id = event.index
+	elif not (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return
+	elif event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		if event.pressed and not event.canceled:
+			if _pointer != -2 and id != _pointer:
+				_end_drag()
+				return
+			if _begin_drag(event.position, id):
+				get_viewport().set_input_as_handled()
+		elif id == _pointer:
+			if not event.canceled and event.position.distance_to(_drag_origin) > 5 and not touch_navigation._over_ui(event.position):
+				var hit := _raycast_layer(event.position, 32768)
+				if not hit.is_empty():
+					place_surface(_armed_part_id, rig.to_local(hit.position))
+			_end_drag()
+			get_viewport().set_input_as_handled()
+	elif id == _pointer:
+		_ghost.position = event.position + Vector2(12, -18)
+		_ghost.visible = event.position.distance_to(_drag_origin) > 5
+		get_viewport().set_input_as_handled()
 
-	working_dna.parts.append({
-		"part_id": _armed_part_id,
-		"bone_name": "spine_%d" % bone_idx,
-		"offset": [rel_off.x, rel_off.y, rel_off.z],
-		"rot_deg": [0.0, 0.0, 0.0],
-		"scale": scl,
-		"side": side_val,
-		"color_hex": "#" + hex if not hex.is_empty() else "",
-	})
-	if symmetry_check and symmetry_check.button_pressed and absf(local_pos.x) > 0.05:
-		working_dna.parts.append({
-			"part_id": _armed_part_id,
-			"bone_name": "spine_%d" % bone_idx,
-			"offset": [-rel_off.x, rel_off.y, rel_off.z],
-			"rot_deg": [0.0, 0.0, 0.0],
-			"scale": scl,
-			"side": -side_val,
-			"color_hex": "#" + hex if not hex.is_empty() else "",
-		})
-	_apply_and_refresh("Snapped '%s' onto spine_%d!" % [_armed_part_id, bone_idx])
+
+func _begin_drag(point: Vector2, id: int) -> bool:
+	var scroll := parts_container.get_parent().get_parent() as ScrollContainer
+	_editing = -1
+	_armed_part_id = ""
+	if scroll.get_global_rect().has_point(point):
+		for button in parts_container.get_children():
+			if button.get_global_rect().has_point(point):
+				_armed_part_id = button.get_meta("part_id")
+				break
+	if _armed_part_id.is_empty():
+		if touch_navigation._over_ui(point) or touch_navigation.pinched:
+			return false
+		var hit := _raycast_layer(point, 131072)
+		if hit.is_empty():
+			return false
+		_editing = hit.collider.get_meta("part_index")
+		if _editing >= working_dna.parts.size():
+			return false
+		_select_part(_editing)
+		_armed_part_id = working_dna.parts[_editing].part_id
+	_pointer = id
+	_drag_origin = point
+	_ghost.text = CreatureDNA.PART_CATALOG[_armed_part_id].name
 	return true
+
+
+func _end_drag() -> void:
+	_pointer = -2
+	_editing = -1
+	_ghost.hide()
+	_armed_part_id = ""
+
+
+func _select_part(index: int) -> void:
+	_selection.assign([index])
+	var part: Dictionary = working_dna.parts[index]
+	var group: int = part.get("placement", 0)
+	if group > 0:
+		for i in range(working_dna.parts.size()):
+			if i != index and working_dna.parts[i].get("placement", 0) == group:
+				_selection.append(i)
+	_part_scale_slider.set_value_no_signal(part.get("scale", 1.0))
+	status_label.text = "Selected %s. Drag to move or use Part Scale." % part.part_id
+
+
+func _resize_selected(value: float) -> void:
+	if _selection.is_empty():
+		return
+	for index in _selection:
+		working_dna.parts[index].scale = value
+	_apply_and_refresh("Part scale %.2fx" % value)
+
+
+func place_surface(kind: String, point: Vector3) -> void:
+	var uv := rig.surface_coordinates(point)
+	if _editing < 0:
+		var group := 1
+		for existing in working_dna.parts:
+			group = maxi(group, int(existing.get("placement", 0)) + 1)
+		_selection.clear()
+		var count := 2 if symmetry_check.button_pressed and absf(point.x) > 0.005 else 1
+		for i in range(count):
+			_selection.append(working_dna.parts.size())
+			working_dna.parts.append({"part_id": kind, "placement": group,
+				"scale": _part_scale_slider.value, "color_hex": "#" + _part_color_picker.color.to_html(false)})
+	for i in range(_selection.size()):
+		var part: Dictionary = working_dna.parts[_selection[i]]
+		part.surface_t = uv.x
+		part.surface_angle = uv.y if i == 0 else PI - uv.y
+		part.side = 1 if cos(part.surface_angle) >= 0.0 else -1
+	_apply_and_refresh("Placed %s. Drag again to move or use Part Scale." % kind)
