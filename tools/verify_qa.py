@@ -89,7 +89,13 @@ def main():
          "res://tests/mobile_touch.tscn"],
         output, env, r"=== MOBILE TOUCH SUMMARY: 0 failed ===",
     )
-    passed = units and startup and touch
+    motion = run(
+        "creature-motion",
+        [GODOT, "--headless", "--fixed-fps", "60",
+         "res://tests/creature_motion.tscn"],
+        output, env, r"=== MOTION SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = units and startup and touch and motion
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
@@ -101,6 +107,12 @@ def main():
         ok = run(name, command, output, env,
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
+    clip = output / "shoreline.mp4"
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
+        recorded = run("shoreline-replay", [
+            sys.executable, "tools/record_shoreline.py", str(clip),
+        ], output, env)
+        passed = passed and recorded and clip.is_file() and clip.stat().st_size > 0
     missing = missing_captures(output)
     for path in missing:
         print(f"Missing required capture: {path}", file=sys.stderr)

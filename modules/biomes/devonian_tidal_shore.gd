@@ -295,6 +295,7 @@ func _build_stromatolite_domes() -> void:
 		"stromatolite", Color("#22341c"), Color("#5d7840"), 0.06, 0.58, 0.90, 10.0, FastNoiseLite.TYPE_CELLULAR
 	)
 	add_child(mmi)
+	_add_rock_collision(mm)
 
 
 func _build_shale_rock_mesh() -> ArrayMesh:
@@ -362,3 +363,22 @@ func _build_coastal_shale_outcrops() -> void:
 		"shale_rock", Color("#2a2622"), Color("#564c42"), 0.055, 0.62, 0.92, 11.0, FastNoiseLite.TYPE_CELLULAR
 	)
 	add_child(mmi)
+	_add_rock_collision(mm)
+
+## Bake the instance transforms into one static collider so slopes and rock tops
+## agree with the rendered mesh, including nonuniformly scaled outcrops.
+func _add_rock_collision(instances: MultiMesh) -> void:
+	var source_faces := instances.mesh.get_faces()
+	var faces := PackedVector3Array()
+	for index in range(instances.instance_count):
+		faces.append_array(instances.get_instance_transform(index) * source_faces)
+	if faces.is_empty():
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	var body := StaticBody3D.new()
+	body.add_child(collider)
+	add_child(body)

@@ -43,4 +43,4 @@ partner across the body. Drag a placed part by its base to reposition it, or
 select it and adjust Part Scale. Undo removes the last placement together with
 its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or
-skin retains the placement. The torso and mounted parts hold a fixed pose.
+skin retains the placement. The Lab holds the creature still for precise placement. In the world, legs alternate between planted and swinging phases, fins stroke in water, and skin-covered parts inherit the torso texture.

@@ -12,6 +12,12 @@ extends CharacterBody3D
 const TouchNavigation := preload("res://scripts/core/touch_navigation.gd")
 var touch_navigation: TouchNavigation
 
+var moving_parts: Array[Dictionary] = []
+var belly_clearance := 0.0
+var has_legs := false
+var gait_phase := 0.0
+var remote_previous := Vector3.ZERO
+
 var active_dna: CreatureDNA = null
 var derived_stats: Dictionary = {}
 var integrity_hp: float = 100.0
@@ -21,7 +27,6 @@ var evolution_points: int = 50
 var is_submerged: bool = true
 
 @onready var skeleton: Skeleton3D = $Skeleton3D
-@onready var gait_modifier: ProceduralGaitModifier = $Skeleton3D/ProceduralGaitModifier
 @onready var torso_mesh: MeshInstance3D = $Skeleton3D/TorsoMesh
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
 
@@ -37,6 +42,7 @@ func _ready() -> void:
 	if active_dna == null:
 		active_dna = DNAStorage.active_player_dna if DNAStorage.active_player_dna else CreatureDNA.create_default()
 	apply_dna(active_dna)
+	remote_previous = global_position
 	if camera:
 		camera.current = (not preview_mode) and is_multiplayer_authority()
 		if not preview_mode and is_multiplayer_authority():
@@ -53,6 +59,10 @@ func apply_dna(dna: CreatureDNA) -> void:
 	_build_organic_torso_mesh()
 	_apply_skin_shader()
 	_rebuild_skeleton_and_parts()
+	has_legs = moving_parts.any(func(part: Dictionary) -> bool: return part.kind == "limb")
+	belly_clearance = INF
+	for ring in range(33):
+		belly_clearance = minf(belly_clearance, surface_point(ring / 32.0, -PI * 0.5).y)
 
 
 func _sample_spine_center(t: float) -> Vector3:
@@ -245,6 +255,7 @@ func _rebuild_skeleton_and_parts() -> void:
 		if child is BoneAttachment3D or child.has_meta("surface_part"):
 			skeleton.remove_child(child)
 			child.queue_free()
+	moving_parts.clear()
 	skeleton.clear_bones()
 
 	var seg_count := clampi(active_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
@@ -312,6 +323,32 @@ func _rebuild_skeleton_and_parts() -> void:
 		part_node.rotation_degrees = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
 		part_node.scale = Vector3.ONE * scl
 		attachment.add_child(part_node)
+		# Primitive UVs span 0..1 on every mesh. Size them in body units so
+		# a small ankle doesn't squeeze a whole torso's worth of scales onto it.
+		var mount_uv := uv if p.has("surface_t") else surface_coordinates(_sample_spine_center(b_t) + snapped_pos)
+		var girth := maxf(0.1, TAU * _sample_torso_radii(0.45).x)
+		for child in part_node.get_children():
+			var mesh_part := child as MeshInstance3D
+			if not mesh_part or not mesh_part.material_override is ShaderMaterial:
+				continue
+			var skin := mesh_part.material_override.duplicate() as ShaderMaterial
+			var size := mesh_part.mesh.get_aabb().size * scl
+			var span := Vector2(PI * size.x, size.y)
+			if pid_str == "fin":
+				span = Vector2(size.x, size.z)
+			skin.set_shader_parameter("skin_uv_scale", span / Vector2(girth, 1.85 * active_dna.spine_length_scale))
+			skin.set_shader_parameter("skin_uv_origin", Vector2(mount_uv.y / TAU, mount_uv.x))
+			skin.set_shader_parameter("torso_surface", false)
+			mesh_part.material_override = skin
+		if pid_str in ["limb", "fin"] and not preview_mode:
+			var state := {"node": part_node, "kind": pid_str, "rotation": part_node.rotation,
+				"side": p_side, "offset": (PI if p_side < 0 else 0.0) + (PI if (uv.x if p.has("surface_t") else b_t) > 0.5 else 0.0),
+				"planted": false}
+			if pid_str == "limb":
+				state.foot = part_node.get_child(5).position
+				state.knee = part_node.get_child(2).position
+				state.ankle = part_node.get_child(4).position
+			moving_parts.append(state)
 		if pid_str == "eye":
 			var angle := uv.y
 			var t := uv.x
@@ -385,9 +422,6 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		holder.add_child(mi)
 	elif pid == "limb":
 		# Ground-aware articulated tetrapod limb: skin-matched hip collar -> femur -> knee -> tibia -> ankle -> planted webbed foot
-		var limb_mat := PBRTextureFactory.make_pbr_standard_material(
-			"bone_limb", Color("#7c6a4a"), Color("#d6c298"), 0.07, 0.45, 0.72, 6.0
-		)
 		var reach_y: float = clampf(hip_height / maxf(0.35, part_scale), 0.18, 1.85)
 		var p_hip := Vector3(0.0, 0.0, 0.0)
 		var p_knee := Vector3(0.21 * side, -reach_y * 0.38, 0.03)
@@ -400,9 +434,9 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		hc_mesh.height = 0.18
 		hip_collar.mesh = hc_mesh
 		hip_collar.position = p_hip
-		hip_collar.material_override = skin_mat if skin_mat != null else limb_mat
+		hip_collar.material_override = skin_mat
 
-		var upper := _make_limb_segment(p_hip, p_knee, 0.068, limb_mat)
+		var upper := _make_limb_segment(p_hip, p_knee, 0.068, skin_mat)
 
 		var knee := MeshInstance3D.new()
 		var k_mesh := SphereMesh.new()
@@ -410,9 +444,9 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		k_mesh.height = 0.144
 		knee.mesh = k_mesh
 		knee.position = p_knee
-		knee.material_override = limb_mat
+		knee.material_override = skin_mat
 
-		var lower := _make_limb_segment(p_knee, p_ankle, 0.054, limb_mat)
+		var lower := _make_limb_segment(p_knee, p_ankle, 0.054, skin_mat)
 
 		var ankle := MeshInstance3D.new()
 		var a_mesh := SphereMesh.new()
@@ -420,7 +454,7 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		a_mesh.height = 0.112
 		ankle.mesh = a_mesh
 		ankle.position = p_ankle
-		ankle.material_override = limb_mat
+		ankle.material_override = skin_mat
 
 		var foot := MeshInstance3D.new()
 		var f_mesh := SphereMesh.new()
@@ -428,7 +462,7 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		f_mesh.height = 0.064
 		foot.mesh = f_mesh
 		foot.position = p_foot
-		foot.material_override = limb_mat
+		foot.material_override = skin_mat
 
 		holder.add_child(hip_collar)
 		holder.add_child(upper)
@@ -589,7 +623,11 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 	if not custom_hex.is_empty():
 		var tint := Color(custom_hex)
 		for c in holder.get_children():
-			if c is MeshInstance3D and c.material_override is StandardMaterial3D:
+			if c is MeshInstance3D and c.material_override == skin_mat and pid == "limb":
+				var colored_skin := skin_mat.duplicate() as ShaderMaterial
+				colored_skin.set_shader_parameter("base_color", tint)
+				c.material_override = colored_skin
+			elif c is MeshInstance3D and c.material_override is StandardMaterial3D:
 				var dup := (c.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
 				dup.albedo_color = tint
 				c.material_override = dup
@@ -631,14 +669,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if preview_mode:
-		if gait_modifier:
-			gait_modifier.swim_speed = 2.5
-			gait_modifier.is_terrestrial = false
 		return
+	var body_depth := water_level_y - (global_position.y + _sample_spine_center(0.5).y)
+	is_submerged = body_depth > -0.12
 	if not is_multiplayer_authority():
+		var measured := (global_position - remote_previous) / maxf(delta, 0.001)
+		remote_previous = global_position
+		_animate_motion(delta, measured, not is_submerged and absf(measured.y) < 1.2)
 		return
 
-	is_submerged = global_position.y < water_level_y
 	_step_ecology_physiology(delta)
 
 	var input_vec := Vector2(
@@ -664,7 +703,8 @@ func _physics_process(delta: float) -> void:
 	velocity.z = lerpf(velocity.z, dir.z * spd, 8.0 * delta)
 
 	if is_submerged:
-		velocity.y = lerpf(velocity.y, 0.0, 4.0 * delta)
+		# Hold the torso just below the surface, with drag on vertical momentum.
+		velocity.y += (clampf((body_depth - 0.28) * 9.0, -8.0, 8.0) - velocity.y * 3.0) * delta
 	else:
 		velocity.y -= 9.81 * delta
 
@@ -674,11 +714,88 @@ func _physics_process(delta: float) -> void:
 		var target_yaw := atan2(dir.x, dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 8.0 * delta)
 
-	if gait_modifier:
-		gait_modifier.swim_speed = Vector2(velocity.x, velocity.z).length()
-		gait_modifier.is_terrestrial = not is_submerged
+	_animate_motion(delta, get_real_velocity(), is_on_floor())
 
 	GameEventBus.vitals_updated.emit(name, integrity_hp, hydration, atp_stamina, evolution_points)
+
+
+func _animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
+	var speed := Vector2(motion.x, motion.z).length()
+	var effort := clampf(speed / 3.0, 0.0, 1.0)
+	var swimming := is_submerged and not grounded
+	gait_phase = fmod(gait_phase + delta * (2.4 if swimming else 0.0) + delta * minf(speed * 7.0, 24.0), TAU)
+	# The skeleton is a common visual parent for both legacy and surface-mounted parts.
+	var response := 1.0 - exp(-12.0 * delta)
+	var sway := sin(gait_phase) * effort
+	skeleton.rotation.z = lerpf(skeleton.rotation.z, 0.055 * sway, response)
+	skeleton.rotation.y = lerpf(skeleton.rotation.y, 0.09 * sway if swimming else 0.0, response)
+	var body_y := 0.0
+	if grounded:
+		body_y = -0.035 * absf(sway) if has_legs else -belly_clearance + 0.018
+	skeleton.position.y = lerpf(skeleton.position.y, body_y, response)
+	for part in moving_parts:
+		var node: Node3D = part.node
+		var phase: float = gait_phase + part.offset
+		var rest: Vector3 = part.rotation
+		if part.kind == "fin":
+			var stroke := (0.12 + 0.40 * effort) if swimming else 0.05 * effort
+			node.rotation.z = rest.z + sin(phase) * stroke * float(part.side)
+			continue
+		var foot: Vector3 = part.foot
+		if grounded:
+			var neutral := node.to_global(foot)
+			var travel := Vector3(motion.x, 0.0, motion.z)
+			# Swing forward during the recovery half. Keep the planted toe in world space.
+			var reach := minf(0.34, travel.length() * 0.11)
+			var goal := neutral + travel.normalized() * cos(phase) * reach
+			var query := PhysicsRayQueryParameters3D.create(goal + Vector3.UP * 0.65,
+					goal + Vector3.DOWN * 1.2, 1, [get_rid()])
+			var hit := get_world_3d().direct_space_state.intersect_ray(query)
+			if not hit.is_empty():
+				goal.y = hit.position.y + 0.032 * node.global_basis.y.length()
+			var stance := sin(phase) >= 0.0 or effort < 0.02
+			if stance and not part.planted:
+				part.anchor = goal
+			part.planted = stance
+			if stance:
+				goal = part.anchor
+				if goal.distance_to(neutral) > 0.55:
+					part.anchor = neutral
+					part.anchor.y = goal.y
+			else:
+				goal.y += -sin(phase) * 0.16 * effort
+			foot = node.to_local(goal)
+		else:
+			part.planted = false
+			foot.y += 0.12 + 0.09 * sin(phase) * effort
+			foot.z += 0.18 * cos(phase) * effort
+		_pose_leg(node, part, foot)
+
+
+func _pose_leg(node: Node3D, part: Dictionary, foot: Vector3) -> void:
+	var ankle: Vector3 = foot + (part.ankle - part.foot)
+	var rest_knee: Vector3 = part.knee
+	var upper_length := rest_knee.length()
+	var lower_length := rest_knee.distance_to(part.ankle)
+	var direction := ankle.normalized()
+	var length := clampf(ankle.length(), absf(upper_length - lower_length) + 0.001, upper_length + lower_length - 0.001)
+	var along := (upper_length ** 2 - lower_length ** 2 + length ** 2) / (2.0 * length)
+	var bend := rest_knee.slide(direction).normalized()
+	var knee := direction * along + bend * sqrt(maxf(0.0, upper_length ** 2 - along ** 2))
+	ankle = direction * length
+	node.get_child(2).position = knee
+	node.get_child(4).position = ankle
+	node.get_child(5).position = ankle + (part.foot - part.ankle)
+	_orient_leg_segment(node.get_child(1), Vector3.ZERO, knee)
+	_orient_leg_segment(node.get_child(3), knee, ankle)
+
+
+func _orient_leg_segment(segment: Node3D, start: Vector3, end: Vector3) -> void:
+	var axis := (end - start).normalized()
+	var reference := Vector3.RIGHT if absf(axis.z) > 0.95 else Vector3.FORWARD
+	var across := reference.cross(axis).normalized()
+	segment.basis = Basis(across, axis, across.cross(axis))
+	segment.position = (start + end) * 0.5
 
 
 func _step_ecology_physiology(delta: float) -> void:
