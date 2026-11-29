@@ -111,7 +111,11 @@ func _ready() -> void:
 		control.hide()
 		sharing.toggled.connect(control.set_visible)
 	var size_inspector := func():
-		var available := get_viewport().get_visible_rect().size.y - 76.0
+		# A queued layout signal can arrive after changing scenes.
+		var viewport := get_viewport()
+		if viewport == null:
+			return
+		var available := viewport.get_visible_rect().size.y - 76.0
 		panel.offset_bottom = panel.offset_top + minf(available, right.get_combined_minimum_size().y + 24)
 	panel.anchor_bottom = 0.0
 	right.minimum_size_changed.connect(size_inspector)

@@ -1,0 +1,74 @@
+extends Node
+## Exercise the actual lobby buttons, world entry, Lab, applying edited DNA, and resuming.
+var checks := TestSuiteBase.new()
+
+
+func _ready() -> void:
+	call_deferred("run")
+
+
+func _ticks(count: int) -> void:
+	for i in range(count):
+		await get_tree().physics_frame
+
+
+func run() -> void:
+	var slot := "Discovery route %d" % Time.get_ticks_usec()
+	var tree := get_tree()
+	# Keep the driver alive while switching real game scenes.
+	tree.current_scene = null
+	tree.change_scene_to_file("res://scenes/main/main.tscn")
+	await tree.scene_changed
+	var menu := tree.current_scene
+	menu.world_name_input.text = slot
+	menu.find_child("DiscoveryButton").pressed.emit()
+	await tree.scene_changed
+	var world := tree.current_scene
+	checks.assert_true(WorldSaveManager.in_discovery(), "Lobby selects Discovery")
+	var rig: CreatureRig = world.get_node("Players/1")
+	rig.global_position = Vector3(-17, -0.8, 12)
+	for i in range(15):
+		var action := "move_forward" if i % 2 == 0 else "move_back"
+		Input.action_press(action)
+		await _ticks(60)
+		Input.action_release(action)
+	world.lab_button.pressed.emit()
+	await tree.scene_changed
+	var lab := tree.current_scene
+	lab.palette.buttons["Movement"].pressed.emit()
+	checks.assert_true(lab.palette.buttons.has("paddle_fin"), "Earned fin shown after in-world Lab button")
+	lab.palette.buttons["paddle_fin"].pressed.emit()
+	lab.place_surface("paddle_fin", lab.rig.surface_point(0.6, 0.35))
+	lab._on_spawn_world_pressed()
+	await tree.scene_changed
+	world = tree.current_scene
+	rig = world.get_node("Players/1")
+	checks.assert_eq(rig.active_dna.parts.size(), 7, "Applied fins spawn in world")
+	checks.assert_eq(rig.moving_parts.filter(func(p): return p.kind == "fin").size(), 4, "Both new paddles animate with both old fins")
+	world._on_save_pressed()
+	world.lab_button.pressed.emit()
+	await tree.scene_changed
+	tree.current_scene._on_back_menu_pressed()
+	await tree.scene_changed
+	menu = tree.current_scene
+	menu.world_name_input.text = slot
+	menu.find_child("DiscoveryButton").pressed.emit()
+	await tree.scene_changed
+	world = tree.current_scene
+	rig = world.get_node("Players/1")
+	checks.assert_true(WorldSaveManager.part_available("paddle_fin", rig.active_dna) and rig.active_dna.parts.size() == 7, "Resume restores anatomy and discovery")
+	world.lab_button.pressed.emit()
+	await tree.scene_changed
+	tree.current_scene._on_back_menu_pressed()
+	await tree.scene_changed
+	tree.current_scene.find_child("SculptLabButton").pressed.emit()
+	await tree.scene_changed
+	lab = tree.current_scene
+	lab.palette.buttons["Movement"].pressed.emit()
+	checks.assert_true(not WorldSaveManager.in_discovery() and lab.palette.buttons.has("paddle_fin"), "Regular lobby Lab opens Free Play")
+	for err in checks.failures:
+		printerr(err)
+	print("=== DISCOVERY ROUTE: %d passed, %d failed ===" % [checks.passed, checks.failed])
+	tree.current_scene.queue_free()
+	await TestSuiteBase.drain_audio(tree)
+	tree.quit(int(checks.failed > 0))

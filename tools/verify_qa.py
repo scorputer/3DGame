@@ -107,7 +107,12 @@ def main():
                       "res://tests/discovery.tscn"],
         output, env, r"=== DISCOVERY SUMMARY: [1-9]\d* passed, 0 failed ===",
     )
-    passed = units and startup and touch and motion and encounter and discovery
+    lobby = run(
+        "discovery-route", [GODOT, "--headless", "--fixed-fps", "60",
+                            "res://tests/discovery_route.tscn"],
+        output, env, r"=== DISCOVERY ROUTE: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = units and startup and touch and motion and encounter and discovery and lobby
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
