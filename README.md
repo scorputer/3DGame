@@ -43,8 +43,11 @@ or tap the tile and then an open spot. The inspector shows per-part EP cost,
 added ATP per second of sprinting under the world's rules, and biomechanical
 modifiers. Mirror new placements applies to every part option. It creates two
 linked parts off-center or one on the midline. Existing pairs stay linked when
-the toggle changes. Drag a placed part by its base to reposition it, or
-select it and adjust Part Scale. Undo removes the last placement together with
+the toggle changes. Double-click, double-tap, or hold a placed part to show its
+outline. Drag inside to move the socket along the torso. Drag an edge to
+stretch one axis, or a corner to stretch two. Drag the circle above the box
+to rotate. The selected part's inspector also has six axis sliders and a
+reset. Tap empty space to clear the selection. Undo removes the last placement together with
 its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or
 skin retains the placement. The Lab holds the creature still for precise placement. In the world, legs alternate between planted and swinging phases, fins stroke in water, and skin-covered parts inherit the torso texture.
@@ -56,8 +59,24 @@ Choose **Play or Resume Discovery (Solo)** in the lobby. The world name selects
 the save. Twelve cumulative seconds of active swimming open the paddle fin in
 **Movement** for that lineage in that world. Walking and passive drifting do
 not count. Skin changes, renaming and further sculpting retain the discovery.
-The paddle fin trades extra thrust for greater drag and sprint energy use.
+Wild shelf paddlers already carry the fin. Swim alongside a visible paddler
+in the same direction for three cumulative seconds, or observe it eating a
+spore and eat a spore yourself within 30 seconds. In worlds with predation,
+press **E** or tap **Feed** within biting distance of a carrier to acquire
+its fin through dietary DNA. The discovery opens the part for that lineage.
+Fit it in the Lab. The paddle fin trades extra thrust for greater drag and sprint energy use.
 The lobby's regular Creature Lab has every part available for experimentation.
+
+The **Skin** square opens pictured texture samples. Choose **Body**, **Markings**
+or **Glow**, then use a swatch or **Custom color**. Custom pigments carry over to
+other textures and portable DNA. The Chief Scientist in **Creature totals**
+compares your current grip and drying resistance with the requirements for life on land.
+
+**Mouths** shows efficiency for spores and animal tissue. A Filter Mouth
+extracts 100% and 15%, respectively. A Serrated Mandible extracts 50% and
+95%. A creature with both uses its most efficient mouth for each food. A
+creature without a fitted mouth uses its basic 75% and 25% ratings. Efficiency
+determines the EP gained from the meal.
 
 ### Shoreline encounter
 

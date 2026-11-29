@@ -181,25 +181,29 @@ func _build_organic_torso_mesh() -> void:
 func _apply_skin_shader() -> void:
 	if torso_mesh == null or active_dna == null:
 		return
+	torso_mesh.set_surface_override_material(0, skin_material(active_dna))
+
+
+static func skin_material(dna: CreatureDNA) -> ShaderMaterial:
 	var sh := load("res://shaders/organic_skin_pbr.gdshader") as Shader
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
-	var skin_def: Dictionary = CreatureDNA.SKIN_CATALOG.get(active_dna.skin_archetype, CreatureDNA.SKIN_CATALOG["scales"])
-	var noise_type := FastNoiseLite.TYPE_CELLULAR if active_dna.skin_archetype in ["scales", "chitin"] else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	var freq := 0.065 if active_dna.skin_archetype == "scales" else (0.04 if active_dna.skin_archetype == "chitin" else 0.05)
-	var bump := 9.0 if active_dna.skin_archetype == "chitin" else (7.0 if active_dna.skin_archetype == "scales" else 4.0)
+	var skin_def: Dictionary = CreatureDNA.SKIN_CATALOG.get(dna.skin_archetype, CreatureDNA.SKIN_CATALOG["scales"])
+	var noise_type := FastNoiseLite.TYPE_CELLULAR if dna.skin_archetype in ["scales", "chitin"] else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	var freq := 0.065 if dna.skin_archetype == "scales" else (0.04 if dna.skin_archetype == "chitin" else 0.05)
+	var bump := 9.0 if dna.skin_archetype == "chitin" else (7.0 if dna.skin_archetype == "scales" else 4.0)
 
 	sm.set_shader_parameter("skin_mode", int(skin_def.get("skin_mode", 1)))
-	sm.set_shader_parameter("base_color", Color(active_dna.base_color_hex))
-	sm.set_shader_parameter("scale_highlight", Color(active_dna.highlight_color_hex))
-	sm.set_shader_parameter("biolum_color", Color(active_dna.biolum_color_hex))
+	sm.set_shader_parameter("base_color", Color(dna.base_color_hex))
+	sm.set_shader_parameter("scale_highlight", Color(dna.highlight_color_hex))
+	sm.set_shader_parameter("biolum_color", Color(dna.biolum_color_hex))
 	sm.set_shader_parameter("scale_density", float(float(skin_def.get("scale_density", 16.0))))
 	sm.set_shader_parameter("biolum_strength", float(float(skin_def.get("biolum", 0.3))))
 	sm.set_shader_parameter("roughness_val", float(float(skin_def.get("roughness", 0.35))))
-	sm.set_shader_parameter("albedo_noise_tex", PBRTextureFactory.get_noise_albedo_map(active_dna.skin_archetype, noise_type, freq, Color(0.2, 0.2, 0.2), Color(1.0, 1.0, 1.0)))
-	sm.set_shader_parameter("normal_noise_tex", PBRTextureFactory.get_noise_normal_map(active_dna.skin_archetype, noise_type, freq, bump))
-	sm.set_shader_parameter("roughness_noise_tex", PBRTextureFactory.get_noise_roughness_map(active_dna.skin_archetype, noise_type, freq, float(float(skin_def.get("roughness", 0.35))) * 0.6, minf(0.95, float(float(skin_def.get("roughness", 0.35))) + 0.3)))
-	torso_mesh.set_surface_override_material(0, sm)
+	sm.set_shader_parameter("albedo_noise_tex", PBRTextureFactory.get_noise_albedo_map(dna.skin_archetype, noise_type, freq, Color(0.2, 0.2, 0.2), Color(1.0, 1.0, 1.0)))
+	sm.set_shader_parameter("normal_noise_tex", PBRTextureFactory.get_noise_normal_map(dna.skin_archetype, noise_type, freq, bump))
+	sm.set_shader_parameter("roughness_noise_tex", PBRTextureFactory.get_noise_roughness_map(dna.skin_archetype, noise_type, freq, float(float(skin_def.get("roughness", 0.35))) * 0.6, minf(0.95, float(float(skin_def.get("roughness", 0.35))) + 0.3)))
+	return sm
 
 
 func _snap_to_torso_surface(b_t: float, raw_off: Vector3, pid: String, p_side: int) -> Dictionary:
@@ -338,7 +342,7 @@ func _rebuild_skeleton_and_parts() -> void:
 		var part_node := _build_sculpted_part(p, skin_mat, hip_height, scl)
 		part_node.position = snapped_pos
 		part_node.rotation_degrees = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
-		part_node.scale = Vector3.ONE * scl
+		part_node.scale = CreatureDNA.part_stretch(p) * scl
 		attachment.add_child(part_node)
 		# Primitive UVs span 0..1 on every mesh. Size them in body units so
 		# a small ankle doesn't squeeze a whole torso's worth of scales onto it.
@@ -349,7 +353,7 @@ func _rebuild_skeleton_and_parts() -> void:
 			if not mesh_part or not mesh_part.material_override is ShaderMaterial:
 				continue
 			var skin := mesh_part.material_override.duplicate() as ShaderMaterial
-			var size := mesh_part.mesh.get_aabb().size * scl
+			var size := mesh_part.mesh.get_aabb().size * part_node.scale
 			var span := Vector2(PI * size.x, size.y)
 			if pid_str == "fin":
 				span = Vector2(size.x, size.z)
@@ -380,10 +384,12 @@ func _rebuild_skeleton_and_parts() -> void:
 			pick.set_meta("part_index", p_idx)
 			var shape := CollisionShape3D.new()
 			var sphere := SphereShape3D.new()
-			sphere.radius = 0.13
+			sphere.radius = 0.13 * scl
 			shape.shape = sphere
 			pick.add_child(shape)
-			part_node.add_child(pick)
+			# Keep the socket collider spherical while the visual part stretches.
+			pick.position = snapped_pos
+			attachment.add_child(pick)
 
 
 func _make_limb_segment(p_from: Vector3, p_to: Vector3, radius: float, mat: Material) -> MeshInstance3D:
@@ -411,7 +417,29 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 	if side == 0:
 		side = 1
 
-	if pid == "paddle_fin":
+	if pid == "filter_mouth":
+		# A flared lip with a recessed, dark intake reads as an open filter.
+		var lip := MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.11
+		ring.outer_radius = 0.19
+		lip.mesh = ring
+		lip.rotation.x = PI / 2
+		lip.position.z = 0.13
+		lip.material_override = skin_mat
+		holder.add_child(lip)
+		var throat := MeshInstance3D.new()
+		var opening := SphereMesh.new()
+		opening.radius = 0.135
+		opening.height = 0.27
+		throat.mesh = opening
+		throat.scale.z = 0.42
+		throat.position.z = 0.095
+		var inside := StandardMaterial3D.new()
+		inside.albedo_color = Color("#342737")
+		throat.material_override = inside
+		holder.add_child(throat)
+	elif pid == "paddle_fin":
 		# A broad, rounded blade with a narrow wrist. Build both faces for the film of skin.
 		var outline := PackedVector2Array([Vector2(0.0, 0.08), Vector2(0.25, 0.10),
 			Vector2(0.44, 0.22), Vector2(0.66, 0.18), Vector2(0.76, 0.0),

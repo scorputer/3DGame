@@ -16,7 +16,7 @@ var _beacon: MeshInstance3D = null
 func _ready() -> void:
 	_build_3d_beacon()
 	_configure_adaptive_steps()
-	GameEventBus.creature_fed.connect(_on_fed)
+	GameEventBus.food_eaten.connect(_on_fed)
 	GameEventBus.geyser_launched.connect(_on_geyser)
 	GameEventBus.social_call_emitted.connect(_on_social_call)
 	GameEventBus.bio_flash_triggered.connect(_on_bio_flash)
@@ -106,7 +106,9 @@ func _process(delta: float) -> void:
 	_beacon.scale = Vector3(s, s, s)
 
 
-func _on_fed(_actor_id: String, _ep: int, _pos: Vector3) -> void:
+func _on_fed(eater: Node3D, food: String) -> void:
+	if not eater is CreatureRig or food != "spores":
+		return
 	if not active or _current_id() != "feed":
 		return
 	_spores_eaten += 1

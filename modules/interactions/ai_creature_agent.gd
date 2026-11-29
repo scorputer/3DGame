@@ -24,6 +24,17 @@ var social_bond_timer: float = 0.0
 var stun_timer: float = 0.0
 var _wander_dir: Vector3 = Vector3.FORWARD
 var _rig_visual: CreatureRig = null
+var paddle_carrier := false
+var feeding_pause := 0.0
+
+
+func carries_paddle() -> bool:
+	if not _rig_visual:
+		return false
+	for part in _rig_visual.active_dna.parts:
+		if part.part_id == "paddle_fin":
+			return true
+	return false
 
 const CREATURE_SCENE := preload("res://scenes/creature/creature_rig.tscn")
 
@@ -60,6 +71,11 @@ func _spawn_dna_body() -> void:
 		dna.apply_skin_defaults("biolum")
 		dna.base_color_hex = "#" + mantle_color.to_html(false)
 	if role == "forager":
+		if paddle_carrier:
+			dna.species_name = "Shelf Paddler"
+			for part in dna.parts:
+				if part.part_id == "fin":
+					part.part_id = "paddle_fin"
 		for t in [0.33, 0.67]:
 			for side in [-1, 1]:
 				dna.parts.append({"part_id": "limb", "surface_t": t, "side": side,
@@ -76,6 +92,7 @@ func _spawn_dna_body() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	feeding_pause = maxf(0.0, feeding_pause - delta)
 	if stun_timer > 0.0:
 		stun_timer = maxf(0.0, stun_timer - delta)
 		rotate_z(delta * 4.5)
@@ -95,7 +112,7 @@ func _physics_process(delta: float) -> void:
 			state = AIState.SOCIAL_ORBIT
 		elif role == "predator" and not is_sanctuary and dist < 11.0:
 			state = AIState.STALK_PREDATE
-		elif dist < 7.5 and is_sanctuary:
+		elif dist < 7.5 and is_sanctuary and not paddle_carrier:
 			state = AIState.CURIOUS_INSPECT
 		else:
 			state = AIState.FORAGE
@@ -103,6 +120,14 @@ func _physics_process(delta: float) -> void:
 		state = AIState.FORAGE
 
 	var desired_vel := Vector3.ZERO
+	if paddle_carrier and state == AIState.FORAGE:
+		# Follow real food so a nearby player can observe a meal.
+		var nearest_food: Node3D = null
+		for food: Node3D in get_tree().get_nodes_in_group("nutrient_spores"):
+			if nearest_food == null or global_position.distance_squared_to(food.global_position) < global_position.distance_squared_to(nearest_food.global_position):
+				nearest_food = food
+		if nearest_food:
+			forage_site = nearest_food.global_position
 	if state == AIState.STALK_PREDATE and nearest_player:
 		var to_p := (nearest_player.global_position - global_position)
 		to_p.y = 0.0

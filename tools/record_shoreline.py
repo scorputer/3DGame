@@ -9,7 +9,9 @@ from pathlib import Path
 
 def main():
     destination = Path(sys.argv[1]).resolve()
-    scene = "vent_replay" if destination.stem == "vent" else "shoreline_replay"
+    scene = {"vent": "vent_replay", "editor": "editor_replay"}.get(
+        destination.stem, "shoreline_replay"
+    )
     with tempfile.TemporaryDirectory() as directory:
         movie = Path(directory) / "shoreline.avi"
         subprocess.run(

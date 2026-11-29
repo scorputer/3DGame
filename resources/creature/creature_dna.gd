@@ -7,12 +7,16 @@ extends Resource
 const DNA_VERSION := 2
 const MIN_SPINE_SEGMENTS := 2
 const MAX_SPINE_SEGMENTS := 24
+const LAND_GRIP_REQUIRED := 24.0
+const LAND_DRYING_RESISTANCE := 0.70
+const BASIC_DIET := {"spores": 0.75, "tissue": 0.25}
 
 const PART_CATALOG := {
+	"filter_mouth": {"sprint_atp": 0.30, "name": "Filter Mouth", "cost": 10, "thrust": 0.0, "grip": 0.0, "armor": 0.0, "bite": -1.0, "social": 0.0, "drag": 0.02, "diet": {"spores": 1.00, "tissue": 0.15}},
 	"paddle_fin": {"rig_kind": "fin", "sprint_atp": 0.85, "name": "Paddle Fin", "cost": 18, "thrust": 26.0, "grip": -2.0, "armor": 0.0, "bite": 0.0, "social": 0.0, "drag": 0.03},
 	"fin": {"sprint_atp": 0.5, "name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
 	"limb": {"sprint_atp": 1.0, "name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
-	"mandible": {"sprint_atp": 0.55, "name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03},
+	"mandible": {"sprint_atp": 0.55, "name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03, "diet": {"spores": 0.50, "tissue": 0.95}},
 	"siphon": {"sprint_atp": 0.35, "name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
 	"eye": {"sprint_atp": 0.15, "name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
 	"plate": {"sprint_atp": 0.65, "name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
@@ -102,6 +106,15 @@ func apply_skin_defaults(archetype_id: String) -> void:
 	biolum_color_hex = str(s.get("biolum_hex", "#2cf5d8"))
 
 
+func food_efficiency(food: String) -> float:
+	var best := -1.0
+	for part in parts:
+		var diet: Dictionary = PART_CATALOG.get(part.get("part_id", ""), {}).get("diet", {})
+		if diet.has(food):
+			best = maxf(best, float(diet[food]))
+	return best if best >= 0.0 else float(BASIC_DIET.get(food, 0.0))
+
+
 func compute_derived_stats() -> Dictionary:
 	var skin: Dictionary = SKIN_CATALOG.get(skin_archetype, SKIN_CATALOG["mucous"])
 	var thrust := 20.0
@@ -146,7 +159,7 @@ func compute_derived_stats() -> Dictionary:
 		"water_speed_mult": water_speed_mult,
 		"land_speed_mult": land_speed_mult,
 		"com_asymmetry": absf(com_bias),
-		"terrestrial_viable": grip >= 24.0 and float(skin.get("desiccation_res", 0.15)) >= 0.70,
+		"terrestrial_viable": grip >= LAND_GRIP_REQUIRED and float(skin.get("desiccation_res", 0.15)) >= LAND_DRYING_RESISTANCE,
 	}
 
 
@@ -174,6 +187,15 @@ func get_segment_radius_mult(t: float) -> float:
 	return lerpf(r0, r1, frac)
 
 
+static func part_stretch(part: Dictionary) -> Vector3:
+	var axes = part.get("stretch", [])
+	var result := Vector3.ONE
+	if axes is Array:
+		for axis in range(mini(3, axes.size())):
+			result[axis] = snappedf(clampf(float(axes[axis]), 0.35, 2.5), 0.01)
+	return result
+
+
 func _canonical_parts() -> Array:
 	var norm: Array = []
 	for p in parts:
@@ -198,6 +220,9 @@ func _canonical_parts() -> Array:
 			"scale": snappedf(float(p.get("scale", 1.0)), 0.01),
 			"side": int(p.get("side", 0)),
 		})
+		var stretch := part_stretch(p)
+		if not stretch.is_equal_approx(Vector3.ONE):
+			norm.back()["stretch"] = [stretch.x, stretch.y, stretch.z]
 		if p.has("surface_t"):
 			norm.back()["surface_t"] = snappedf(clampf(float(p.surface_t), 0.0, 1.0), 0.00001)
 			norm.back()["surface_angle"] = snappedf(float(p.get("surface_angle", 0.0)), 0.00001)

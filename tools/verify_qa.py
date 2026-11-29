@@ -14,7 +14,7 @@ ENGINE_ERROR = re.compile(r"^\s*(?:SCRIPT ERROR|SHADER ERROR|ERROR):", re.M)
 # Every file must come from this invocation, including both sides of the UI check.
 EXPECTED_CAPTURES = {
     "creator_matrix": (
-        "00_baseline_scales", "palette_categories", "palette_options", "paddle_fin",
+        "00_baseline_scales", "palette_categories", "skin_palette", "palette_options", "paddle_fin",
         "chitin_after_input", "01_mucous_tadpole_3seg",
         "02_scales_swimmer_8seg", "03_chitin_armored_16seg",
         "04_biolum_serpent_24seg", "05_feathers_glider_10seg",
@@ -112,7 +112,17 @@ def main():
                             "res://tests/discovery_route.tscn"],
         output, env, r"=== DISCOVERY ROUTE: [1-9]\d* passed, 0 failed ===",
     )
-    passed = units and startup and touch and motion and encounter and discovery and lobby
+    gestures = run(
+        "part-gestures", [GODOT, "--headless", "--fixed-fps", "60",
+                          "res://tests/editor_gestures.tscn"],
+        output, env, r"=== EDITOR GESTURES: [1-9]\d* passed, 0 failed ===",
+    )
+    feeding = run(
+        "discovery-feeding", [GODOT, "--headless", "--fixed-fps", "60",
+                              "res://tests/discovery_feeding.tscn"],
+        output, env, r"=== FEEDING SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = all((units, startup, touch, motion, encounter, discovery, lobby, gestures, feeding))
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
@@ -125,13 +135,13 @@ def main():
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
     if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
-        for replay in ("shoreline", "vent"):
+        for replay, marker in (("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
             clip = output / f"{replay}.mp4"
             recorded = run(
                 f"{replay}-replay",
                 [sys.executable, "tools/record_shoreline.py", str(clip)],
                 output, env,
-                r"=== SHELF REPLAY: PASS ===" if replay == "vent" else r"=== SHORELINE REPLAY: PASS ===",
+                rf"=== {marker} REPLAY: PASS ===",
                 # Allow the recorder to finish both rendering and video encoding.
                 timeout=735 if replay == "vent" else 375,
             )

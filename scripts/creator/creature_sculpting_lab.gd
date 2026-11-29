@@ -22,6 +22,28 @@ const PREVIEW_RULES := preload("res://resources/ecology/sanctuary_diversity.tres
 var palette := preload("res://scripts/creator/part_palette.gd").new()
 var _tap_kind := ""
 var _inspecting_placement := false
+var _transform_panel := VBoxContainer.new()
+var _transform_rows := VBoxContainer.new()
+var _axis_sliders: Array[HSlider] = []
+var _box := preload("res://scripts/creator/part_transform_box.gd").new()
+var _gesture := ""
+var _held := 0.0
+var _last_tap_index := -1
+var _last_tap_ms := -1000
+var _last_tap_point := Vector2.ZERO
+var _grab_offset := Vector2.ZERO
+var _box_handle := Vector2.ZERO
+var _box_start_size := Vector2.ONE
+var _box_start_stretch := Vector3.ONE
+var _box_axes := Vector2i(0, 1)
+var _turn_axis := 2
+var _turn_sign := 1.0
+var _turn_start := 0.0
+var _turn_center := Vector2.ZERO
+var _turn_degrees := 0.0
+var _edit_backup: Array = []
+var _changed_by_drag := false
+var _under_box := -1
 var touch_navigation := preload("res://scripts/core/touch_navigation.gd").new()
 var working_dna: CreatureDNA = null
 var _orbit_dragging: bool = false
@@ -78,12 +100,17 @@ func _ready() -> void:
 
 	parts_container.add_child(palette)
 	palette.part_chosen.connect(_inspect_option)
+	palette.skin_chosen.connect(_choose_skin_tile)
+	palette.pigment_chosen.connect(_change_pigment)
 	palette.setup(rig)
 	# Keep the pictures in the left rail and their readout beside the creature.
 	var right := stats_label.get_parent()
 	palette.details.reparent(right)
 	right.move_child(palette.details, 0)
 	palette.details.add_theme_font_size_override("font_size", 16)
+	palette.colors.reparent(right)
+	right.move_child(palette.colors, 1)
+	_build_part_transform_controls(right)
 	var totals := Button.new()
 	totals.text = "Creature totals"
 	totals.toggle_mode = true
@@ -135,6 +162,8 @@ func _ready() -> void:
 	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ghost.hide()
 	$CanvasLayer.add_child(_ghost)
+	$CanvasLayer.add_child(_box)
+	$CanvasLayer.move_child(_box, 0)
 	_build_advanced_sculpt_controls()
 	_joint_handles_root = Node3D.new()
 	_joint_handles_root.name = "JointHandles"
@@ -147,7 +176,7 @@ func _ready() -> void:
 		var p_path := p_script.resource_path.to_lower() if p_script else ""
 		is_qa_capture = ("visual_creator_qa" in p_name) or ("visualcreatorqa" in p_name) or ("visual_creator_qa" in p_path)
 	set_joint_handles_visible(not is_qa_capture)
-	_apply_and_refresh("Choose a category to browse parts.")
+	_apply_and_refresh("Choose a category. Double-click or hold a placed part to edit.")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -183,8 +212,28 @@ func _on_species_name_changed(new_text: String) -> void:
 
 func _on_skin_selected(idx: int) -> void:
 	var skin_id: String = skin_option.get_item_metadata(idx)
+	var old: Dictionary = CreatureDNA.SKIN_CATALOG[working_dna.skin_archetype]
+	var changed := {}
+	var defaults := {"base_color_hex": "base_hex", "highlight_color_hex": "highlight_hex", "biolum_color_hex": "biolum_hex"}
+	for channel in defaults:
+		var key: String = defaults[channel]
+		if working_dna.get(channel) != old[key]:
+			changed[channel] = working_dna.get(channel)
 	working_dna.apply_skin_defaults(skin_id)
+	for channel in changed:
+		working_dna.set(channel, changed[channel])
 	_apply_and_refresh("Applied skin texture: %s" % CreatureDNA.SKIN_CATALOG[skin_id]["name"])
+
+
+func _choose_skin_tile(kind: String) -> void:
+	var index := CreatureDNA.SKIN_CATALOG.keys().find(kind)
+	skin_option.select(index)
+	_on_skin_selected(index)
+
+
+func _change_pigment(channel: String, color: Color) -> void:
+	working_dna.set(channel, "#" + color.to_html(false))
+	_apply_and_refresh("Applied %s pigment." % palette.pigment.to_lower())
 
 
 func _on_length_changed(val: float) -> void:
@@ -288,7 +337,7 @@ func _apply_and_refresh(msg: String) -> void:
 	dna_code_input.text = working_dna.to_base64_code()
 
 	var st := working_dna.compute_derived_stats()
-	var viability: String = "TERRESTRIAL VIABLE" if bool(st.get("terrestrial_viable", false)) else "AQUATIC-DEPENDENT (Need Limbs + Scales/Chitin)"
+	var viability := _land_advice(st)
 	stats_label.text = (
 		"[b]Genome Hash:[/b] %s\n" % working_dna.genome_hash.substr(0, 12)
 		+ "[b]Total EP Cost:[/b] %d EP\n" % int(st.get("ep_cost", 0))
@@ -296,12 +345,23 @@ func _apply_and_refresh(msg: String) -> void:
 		+ "[b]Swim Thrust:[/b] %.1f (%.2fx water)\n" % [float(st.get("thrust", 0.0)), float(st.get("water_speed_mult", 1.0))]
 		+ "[b]1G Land Grip:[/b] %.1f (%.2fx land)\n" % [float(st.get("grip", 0.0)), float(st.get("land_speed_mult", 1.0))]
 		+ "[b]Armor:[/b] %.0f%%\n" % float(st.get("armor", 0.0))
-		+ "[b]Desiccation Shield:[/b] %.0f%%\n" % (float(st.get("desiccation_resistance", 0.0)) * 100.0)
+		+ "[b]Drying resistance:[/b] %.0f%%\n" % (float(st.get("desiccation_resistance", 0.0)) * 100.0)
 		+ "[b]Predatory Bite:[/b] %.0f | [b]Social:[/b] %.0f\n" % [float(st.get("bite", 0.0)), float(st.get("social", 0.0))]
 		+ "[b]Chief Scientist:[/b] %s" % viability
 	)
 	status_label.text = msg
 	_refresh_part_card()
+
+
+func _land_advice(stats: Dictionary) -> String:
+	if stats.terrestrial_viable:
+		return "Land viable. This creature has enough grip and drying resistance for life on land."
+	var needs := PackedStringArray()
+	if stats.grip < CreatureDNA.LAND_GRIP_REQUIRED:
+		needs.append("raise land grip from %.0f to %.0f" % [stats.grip, CreatureDNA.LAND_GRIP_REQUIRED])
+	if stats.desiccation_resistance < CreatureDNA.LAND_DRYING_RESISTANCE:
+		needs.append("raise drying resistance from %.0f%% to %.0f%%" % [100.0 * stats.desiccation_resistance, 100.0 * CreatureDNA.LAND_DRYING_RESISTANCE])
+	return "Aquatic-dependent. To evolve on land, %s." % " and ".join(needs)
 
 
 func _build_advanced_sculpt_controls() -> void:
@@ -496,24 +556,43 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
 		if event.pressed and not event.canceled:
 			if _pointer != -2 and id != _pointer:
-				_end_drag()
+				_end_drag(true)
 				return
-			if _begin_drag(event.position, id):
+			var twice: bool = event.double_tap if event is InputEventScreenTouch else event.double_click
+			if _begin_drag(event.position, id, twice):
 				get_viewport().set_input_as_handled()
 		elif id == _pointer:
-			if not event.canceled and not touch_navigation._over_ui(event.position) and (_editing < 0 or event.position.distance_to(_drag_origin) > 5):
+			if _gesture == "pending" and not event.canceled and event.position.distance_to(_drag_origin) <= 8.0:
+				_last_tap_index = _editing
+				_last_tap_ms = Time.get_ticks_msec()
+				_last_tap_point = event.position
+			elif not _gesture.is_empty() and not event.canceled and event.position.distance_to(_drag_origin) > 5 and not touch_navigation._over_ui(event.position):
+				_update_box_drag(event.position)
+			elif _gesture.is_empty() and not event.canceled and not touch_navigation._over_ui(event.position) and (_editing < 0 or event.position.distance_to(_drag_origin) > 5):
 				var hit := _raycast_layer(event.position, 32768)
 				if not hit.is_empty():
 					place_surface(_armed_part_id, rig.to_local(hit.position))
-			_end_drag()
+			_end_drag(event.canceled)
 			get_viewport().set_input_as_handled()
 	elif id == _pointer:
+		if not _gesture.is_empty():
+			if event.position.distance_to(_drag_origin) > 6.0:
+				_under_box = -1
+				if _gesture == "pending":
+					_gesture = "orbit"
+				if _gesture == "orbit":
+					turntable.rotate_y(event.relative.x * 0.012)
+					turntable.rotation.x = clampf(turntable.rotation.x + event.relative.y * 0.008, -0.75, 0.75)
+				elif not touch_navigation._over_ui(event.position):
+					_update_box_drag(event.position)
+			get_viewport().set_input_as_handled()
+			return
 		_ghost.position = event.position + Vector2(12, -18)
 		_ghost.visible = event.position.distance_to(_drag_origin) > 5
 		get_viewport().set_input_as_handled()
 
 
-func _begin_drag(point: Vector2, id: int) -> bool:
+func _begin_drag(point: Vector2, id: int, twice := false) -> bool:
 	var scroll := parts_container.get_parent().get_parent() as ScrollContainer
 	_editing = -1
 	_armed_part_id = ""
@@ -527,27 +606,59 @@ func _begin_drag(point: Vector2, id: int) -> bool:
 	if _armed_part_id.is_empty():
 		if touch_navigation._over_ui(point) or touch_navigation.pinched:
 			return false
-		var hit := _raycast_layer(point, 131072)
-		if hit.is_empty():
+		_update_box()
+		var index := _pick_part(point)
+		var in_box := _box.visible and _box.bounds.grow(10).has_point(point)
+		var on_turn := _box.visible and point.distance_to(_box.turn_handle()) <= 12.0
+		if (in_box or on_turn) and not twice:
+			_box_handle = _box.handle_at(point, 15.0 if id >= 0 else 10.0)
+			_editing = _selection[0]
+			_pointer = id
+			_drag_origin = point
+			_gesture = "rotate" if on_turn else ("resize" if _box_handle != Vector2.ZERO else "move")
+			_begin_box_edit(point)
+			if _gesture == "move" and index >= 0 and not index in _selection:
+				_under_box = index
+				_held = 0.0
+			return true
+		if index < 0:
 			if _tap_kind == "" or _raycast_layer(point, 32768).is_empty():
+				_inspecting_placement = false
+				_selection.clear()
+				_sync_transform_controls()
+				_box.hide()
+				if id >= 0:
+					_pointer = id
+					_drag_origin = point
+					_gesture = "orbit"
+					return true
 				return false
 			_armed_part_id = _tap_kind
 			_pointer = id
 			_drag_origin = point
 			return true
-		_editing = hit.collider.get_meta("part_index")
-		if _editing < 0 or _editing >= working_dna.parts.size():
-			return false
-		_tap_kind = ""
-		_select_part(_editing)
-		_armed_part_id = working_dna.parts[_editing].part_id
+		_editing = index
+		_pointer = id
+		_drag_origin = point
+		_held = 0.0
+		_gesture = "pending"
+		if twice or (index == _last_tap_index and Time.get_ticks_msec() - _last_tap_ms <= 400 and point.distance_to(_last_tap_point) < 22.0):
+			_activate_box()
+		return true
 	_pointer = id
 	_drag_origin = point
 	_ghost.text = CreatureDNA.PART_CATALOG[_armed_part_id].name
 	return true
 
 
-func _end_drag() -> void:
+func _end_drag(canceled := false) -> void:
+	if canceled and _changed_by_drag and not _edit_backup.is_empty():
+		working_dna.parts = _edit_backup
+		_apply_and_refresh("Part edit canceled.")
+	_edit_backup = []
+	_changed_by_drag = false
+	_under_box = -1
+	_gesture = ""
 	_pointer = -2
 	_editing = -1
 	_ghost.hide()
@@ -628,7 +739,7 @@ func place_surface(kind: String, point: Vector3) -> void:
 	_tap_kind = ""
 	var result := "Linked pair" if _selection.size() == 2 else "Single part"
 	_inspecting_placement = true
-	_apply_and_refresh("%s · %s" % [CreatureDNA.PART_CATALOG[kind].name, result])
+	_apply_and_refresh("%s · %s. Drag the box to move, stretch or rotate." % [CreatureDNA.PART_CATALOG[kind].name, result])
 
 func _inspect_option(kind: String) -> void:
 	_inspecting_placement = false
@@ -639,6 +750,7 @@ func _inspect_option(kind: String) -> void:
 
 
 func _refresh_part_card() -> void:
+	_sync_transform_controls()
 	var kind := palette.selected_kind
 	if kind.is_empty() or working_dna == null:
 		return
@@ -653,6 +765,10 @@ func _refresh_part_card() -> void:
 			var title: String = {"thrust": "Swim thrust", "grip": "Land grip", "drag": "Water drag"}.get(stat, str(stat).capitalize())
 			impacts.append(("%s %+.2f" if stat == "drag" else "%s %+.0f") % [title, float(part[stat])])
 	lines.append("\n".join(impacts))
+	if part.has("diet"):
+		lines.append("Food efficiency")
+		lines.append("Spores   %.0f%%" % (part.diet.spores * 100.0))
+		lines.append("Animal tissue   %.0f%%" % (part.diet.tissue * 100.0))
 	lines.append("")
 	if _inspecting_placement and not _selection.is_empty():
 		count = _selection.size()
@@ -669,3 +785,208 @@ func _refresh_part_card() -> void:
 func _metabolic_multiplier() -> float:
 	var rules := WorldSaveManager.active_ruleset
 	return rules.metabolic_drain_mult if rules else PREVIEW_RULES.metabolic_drain_mult
+
+
+func _build_part_transform_controls(right: VBoxContainer) -> void:
+	right.add_child(_transform_panel)
+	right.move_child(_transform_panel, palette.details.get_index() + 1)
+	var heading := Button.new()
+	heading.text = "Stretch & rotate"
+	heading.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	heading.toggle_mode = true
+	_transform_panel.add_child(heading)
+	_transform_panel.add_child(_transform_rows)
+	_transform_rows.hide()
+	heading.toggled.connect(_transform_rows.set_visible)
+	for i in range(6):
+		var rotation_axis := i >= 3
+		var row := HBoxContainer.new()
+		_transform_rows.add_child(row)
+		var caption := Label.new()
+		caption.text = ("%s %s" % ["Rotate" if rotation_axis else "Stretch", ["X", "Y", "Z"][i % 3]])
+		caption.custom_minimum_size.x = 78
+		row.add_child(caption)
+		var slider := HSlider.new()
+		slider.min_value = -180.0 if rotation_axis else 0.35
+		slider.max_value = 180.0 if rotation_axis else 2.5
+		slider.step = 1.0 if rotation_axis else 0.05
+		slider.accessibility_name = caption.text
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(slider)
+		var readout := Label.new()
+		readout.custom_minimum_size.x = 53
+		readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(readout)
+		_axis_sliders.append(slider)
+		slider.value_changed.connect(_edit_part_axis.bind(i))
+	var reset := Button.new()
+	reset.text = "Reset stretch & rotation"
+	reset.pressed.connect(_reset_part_transform)
+	_transform_rows.add_child(reset)
+	_transform_panel.hide()
+
+
+func _sync_transform_controls() -> void:
+	if _axis_sliders.is_empty():
+		return
+	var placed := _inspecting_placement and not _selection.is_empty() and _selection[0] < working_dna.parts.size()
+	_transform_panel.visible = placed
+	if not placed:
+		return
+	var part: Dictionary = working_dna.parts[_selection[0]]
+	var stretch := CreatureDNA.part_stretch(part)
+	var angles: Array = part.get("rot_deg", [0.0, 0.0, 0.0])
+	for i in range(6):
+		var value := stretch[i % 3] if i < 3 else float(angles[i % 3])
+		var slider := _axis_sliders[i]
+		slider.set_value_no_signal(value)
+		(slider.get_parent().get_child(2) as Label).text = ("%.2f×" if i < 3 else "%.0f°") % value
+
+
+func _edit_part_axis(value: float, control: int) -> void:
+	if not _inspecting_placement or _selection.is_empty():
+		return
+	var axis := control % 3
+	for index in _selection:
+		var part: Dictionary = working_dna.parts[index]
+		if control < 3:
+			var stretch := CreatureDNA.part_stretch(part)
+			stretch[axis] = value
+			part.stretch = [stretch.x, stretch.y, stretch.z]
+		else:
+			var angles: Array = part.get("rot_deg", [0.0, 0.0, 0.0]).duplicate()
+			# Reflection across the body's X midplane reverses yaw and roll.
+			angles[axis] = -value if index != _selection[0] and axis != 0 else value
+			part.rot_deg = angles
+	_apply_and_refresh("Edited " + str(CreatureDNA.PART_CATALOG[working_dna.parts[_selection[0]].part_id].name))
+
+
+func _reset_part_transform() -> void:
+	for index in _selection:
+		var part: Dictionary = working_dna.parts[index]
+		part.erase("stretch")
+		part.rot_deg = [0.0, 0.0, 0.0]
+	_apply_and_refresh("Reset part stretch and rotation.")
+
+
+func _process(delta: float) -> void:
+	if _gesture == "pending" or _under_box >= 0:
+		_held += delta
+		if _held >= 0.45:
+			if _under_box >= 0:
+				_editing = _under_box
+				_under_box = -1
+			_activate_box()
+	_update_box()
+
+
+func _part_mount(index: int) -> Node3D:
+	var path := "PartAttach_%d_%s" % [index, working_dna.parts[index].part_id]
+	var attach := rig.skeleton.get_node_or_null(path)
+	return attach.get_child(0) if attach and attach.get_child_count() else null
+
+
+func _pick_part(point: Vector2) -> int:
+	var camera := $StudioCamera as Camera3D
+	var start := camera.project_ray_origin(point)
+	var end := start + camera.project_ray_normal(point) * 40.0
+	var torso_hit := _raycast_layer(point, 32768)
+	var nearest := start.distance_to(torso_hit.position) + 0.09 if not torso_hit.is_empty() else 40.0
+	var index := -1
+	for i in range(working_dna.parts.size()):
+		var mount := _part_mount(i)
+		if not mount:
+			continue
+		for mesh in mount.get_children():
+			if not mesh is MeshInstance3D:
+				continue
+			var local_hit = mesh.get_aabb().grow(0.015).intersects_segment(mesh.to_local(start), mesh.to_local(end))
+			if local_hit != null:
+				var distance := start.distance_to(mesh.to_global(local_hit))
+				if distance < nearest:
+					nearest = distance
+					index = i
+	if index >= 0:
+		return index
+	var base := _raycast_layer(point, 131072)
+	if not base.is_empty() and start.distance_to(base.position) <= nearest + 0.08:
+		return int(base.collider.get_meta("part_index"))
+	return -1
+
+
+func _update_box() -> void:
+	if not _box.is_inside_tree():
+		return
+	_box.visible = _inspecting_placement and not _selection.is_empty()
+	if not _box.visible:
+		return
+	var mount := _part_mount(_selection[0])
+	if mount == null:
+		_box.hide()
+		return
+	var camera := $StudioCamera as Camera3D
+	var bounds := _box.projected_bounds(mount, camera)
+	var partner := Rect2()
+	if _selection.size() == 2:
+		var other := _part_mount(_selection[1])
+		if other:
+			partner = _box.projected_bounds(other, camera)
+	if bounds != _box.bounds or partner != _box.partner:
+		_box.bounds = bounds
+		_box.partner = partner
+		_box.queue_redraw()
+
+
+func _activate_box() -> void:
+	_select_part(_editing)
+	_last_tap_index = -1
+	_gesture = "move"
+	_update_box()
+	_begin_box_edit(_drag_origin)
+	status_label.text = "Drag inside to move, pull the box to stretch, or drag the circle to rotate."
+
+
+func _begin_box_edit(point: Vector2) -> void:
+	var camera := $StudioCamera as Camera3D
+	var mount := _part_mount(_editing)
+	_edit_backup = working_dna.parts.duplicate(true)
+	_armed_part_id = working_dna.parts[_editing].part_id
+	_grab_offset = camera.unproject_position(mount.global_position) - point
+	_box_axes = _box.screen_axes(mount, camera)
+	_box_start_size = _box.bounds.size
+	_box_start_stretch = CreatureDNA.part_stretch(working_dna.parts[_editing])
+	if _gesture == "rotate":
+		var toward := mount.global_position.direction_to(camera.global_position)
+		var greatest := -1.0
+		for i in range(3):
+			var alignment := mount.global_basis[i].normalized().dot(toward)
+			if absf(alignment) > greatest:
+				greatest = absf(alignment)
+				_turn_axis = i
+				_turn_sign = -signf(alignment)
+		_turn_center = _box.bounds.get_center()
+		_turn_start = (point - _turn_center).angle()
+		_turn_degrees = working_dna.parts[_editing].get("rot_deg", [0.0, 0.0, 0.0])[_turn_axis]
+
+
+func _update_box_drag(point: Vector2) -> void:
+	if _gesture == "move":
+		var hit := _raycast_layer(point + _grab_offset, 32768)
+		if not hit.is_empty():
+			_changed_by_drag = true
+			place_surface(_armed_part_id, rig.to_local(hit.position))
+	elif _gesture == "rotate":
+		_changed_by_drag = true
+		var delta_angle := angle_difference(_turn_start, (point - _turn_center).angle())
+		var degrees := wrapf(_turn_degrees + _turn_sign * rad_to_deg(delta_angle), -180.0, 180.0)
+		_edit_part_axis(roundf(degrees), _turn_axis + 3)
+	elif _gesture == "resize":
+		_changed_by_drag = true
+		var relative := (point - _drag_origin) * _box_handle * 2.0 / _box_start_size
+		var stretch := _box_start_stretch
+		stretch[_box_axes.x] = clampf(stretch[_box_axes.x] * (1.0 + relative.x), 0.35, 2.5)
+		stretch[_box_axes.y] = clampf(stretch[_box_axes.y] * (1.0 + relative.y), 0.35, 2.5)
+		for index in _selection:
+			working_dna.parts[index].stretch = [stretch.x, stretch.y, stretch.z]
+		_apply_and_refresh("Stretching the selected part.")

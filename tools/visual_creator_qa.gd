@@ -121,6 +121,9 @@ func _run_visual_controls_suite() -> void:
 		else:
 			_passed += 1
 	_save(get_viewport().get_texture().get_image(), "palette_categories.png")
+	_lab.palette.show_skins()
+	await _wait_frames(4)
+	_save(get_viewport().get_texture().get_image(), "skin_palette.png")
 	_lab.palette.open_category("Movement")
 	await _wait_frames(4)
 	_save(get_viewport().get_texture().get_image(), "palette_options.png")

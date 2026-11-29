@@ -11,6 +11,7 @@ var _t: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("nutrient_spores")
 	_base_y = global_position.y
 	_mesh = Node3D.new()
 
@@ -66,11 +67,21 @@ func _process(delta: float) -> void:
 
 func _on_body_entered(body: Node3D) -> void:
 	if body is CreatureRig:
-		body.evolution_points += ep_value
+		if body.driven_by_agent or body.preview_mode:
+			return
+		var gain := roundi(ep_value * body.active_dna.food_efficiency("spores"))
+		body.evolution_points += gain
 		body.hydration = minf(100.0, body.hydration + 8.0)
-		GameEventBus.creature_fed.emit(body.name, ep_value, global_position)
-		var nx := randf_range(-respawn_bounds, respawn_bounds)
-		var nz := randf_range(-respawn_bounds, respawn_bounds)
-		var ny := DevonianTidalShore.get_terrain_height(nx, nz) + 0.85
-		global_position = Vector3(nx, ny, nz)
-		_base_y = ny
+		GameEventBus.creature_fed.emit(body.name, gain, global_position)
+	elif body is AICreatureAgent and body.paddle_carrier and body.feeding_pause <= 0.0:
+		body.feeding_pause = 1.0
+	else:
+		return
+	GameEventBus.food_eaten.emit(body, "spores")
+	var nx := randf_range(-respawn_bounds, respawn_bounds)
+	var nz := randf_range(-respawn_bounds, respawn_bounds)
+	var ny := DevonianTidalShore.get_terrain_height(nx, nz) + 0.85
+	if WorldSaveManager.in_discovery():
+		ny = maxf(-0.32, ny)
+	global_position = Vector3(nx, ny, nz)
+	_base_y = ny

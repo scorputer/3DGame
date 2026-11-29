@@ -77,6 +77,10 @@ text = "3D Creature Lab"
 layout_mode = 2
 text = "Save World"
 
+[node name="FeedButton" type="Button" parent="CanvasLayer/HudPanel"]
+visible = false
+text = "Feed (E)"
+
 [node name="DiegeticHUD" type="Control" parent="CanvasLayer"]
 layout_mode = 3
 anchors_preset = 15

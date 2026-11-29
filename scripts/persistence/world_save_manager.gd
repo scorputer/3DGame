@@ -112,7 +112,23 @@ func record_powered_swim(seconds: float, dna: CreatureDNA) -> void:
 	if floori(before / 3.0) != floori(after / 3.0):
 		_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
 	if after >= PADDLE_SWIM_SECONDS:
-		GameEventBus.world_toast.emit("A paddle fin appeared in Movement.")
+		unlock_paddle(dna, "Swimming")
+
+
+func unlock_paddle(dna: CreatureDNA, route: String) -> void:
+	if not in_discovery() or dna == null:
+		return
+	register_lineage(dna)
+	var sources: Dictionary = active_world_meta.get("fin_discoveries", {})
+	if sources.has(dna.lineage_id):
+		return
+	var progress: Dictionary = active_world_meta.get("swim_seconds", {})
+	progress[dna.lineage_id] = PADDLE_SWIM_SECONDS
+	active_world_meta["swim_seconds"] = progress
+	sources[dna.lineage_id] = route
+	active_world_meta["fin_discoveries"] = sources
+	_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
+	GameEventBus.world_toast.emit("%s revealed a paddle fin in Movement." % route)
 
 
 func load_world(world_id: String) -> bool:
