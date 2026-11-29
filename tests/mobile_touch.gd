@@ -70,8 +70,12 @@ func _check_displayed_energy(lab) -> void:
 	Input.action_press("sprint")
 	Input.action_press("move_forward")
 	var previous_rules := WorldSaveManager.active_ruleset
-	for preset in ["sanctuary_diversity", "darwinian_crucible", "coevolutionary_web"]:
-		WorldSaveManager.active_ruleset = load("res://resources/ecology/%s.tres" % preset)
+	for rules in [
+		preload("res://resources/ecology/sanctuary_diversity.tres"),
+		preload("res://resources/ecology/darwinian_crucible.tres"),
+		preload("res://resources/ecology/coevolutionary_web.tres"),
+	]:
+		WorldSaveManager.active_ruleset = rules
 		for title in lab.palette.CATEGORIES:
 			lab.palette.open_category(title)
 			for kind in lab.palette.CATEGORIES[title]:
@@ -87,7 +91,7 @@ func _check_displayed_energy(lab) -> void:
 					if line.begins_with("Sprint load"):
 						displayed = line.get_slice("+", 1).get_slice(" ", 0).to_float()
 				# The inspector rounds to hundredths, while gameplay uses full precision.
-				check(absf(displayed - additional) < 0.0056, "%s %s sprint cost matches gameplay" % [preset, kind])
+				check(absf(displayed - additional) < 0.0056, "%s %s sprint cost matches gameplay" % [rules.resource_path.get_file(), kind])
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
 	WorldSaveManager.active_ruleset = previous_rules
