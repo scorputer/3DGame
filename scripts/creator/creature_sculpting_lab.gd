@@ -29,6 +29,7 @@ var _editing := -1
 var _selection: Array[int] = []
 var _ghost := Label.new()
 var _part_scale_slider: HSlider = null
+var _part_tint := ""
 var _part_color_picker: ColorPickerButton = null
 var _joint_radius_slider: HSlider = null
 var _joint_handles_root: Node3D = null
@@ -293,6 +294,7 @@ func _build_advanced_sculpt_controls() -> void:
 	c_row.add_child(c_lbl)
 	_part_color_picker = ColorPickerButton.new()
 	_part_color_picker.color = Color("#d6c298")
+	_part_color_picker.color_changed.connect(func(value: Color): _part_tint = "#" + value.to_html(false))
 	_part_color_picker.custom_minimum_size = Vector2(64, 28)
 	c_row.add_child(_part_color_picker)
 	left_vbox.add_child(c_row)
@@ -491,7 +493,7 @@ func place_surface(kind: String, point: Vector3) -> void:
 		for i in range(count):
 			_selection.append(working_dna.parts.size())
 			working_dna.parts.append({"part_id": kind, "placement": group,
-				"scale": _part_scale_slider.value, "color_hex": "#" + _part_color_picker.color.to_html(false)})
+				"scale": _part_scale_slider.value, "color_hex": _part_tint})
 	for i in range(_selection.size()):
 		var part: Dictionary = working_dna.parts[_selection[i]]
 		part.surface_t = uv.x

@@ -294,10 +294,16 @@ func _rebuild_skeleton_and_parts() -> void:
 
 		var snap := _snap_to_torso_surface(b_t, raw_pos, pid_str, p_side)
 		var snapped_pos: Vector3 = snap["pos"]
+		var uv := Vector2.ZERO
 		if p.has("surface_t"):
-			var t := clampf(float(p.surface_t), 0.0, 1.0)
-			var angle := float(p.surface_angle)
-			snapped_pos = surface_point(t, angle)
+			uv = Vector2(clampf(float(p.surface_t), 0.0, 1.0), float(p.get("surface_angle", 0.0)))
+			snapped_pos = surface_point(uv.x, uv.y)
+		elif pid_str == "eye":
+			# Old saves describe a bone offset. Put their eyes on the same skin
+			# as new parts, retaining the original bone-relative transform.
+			var center := _sample_spine_center(b_t)
+			uv = surface_coordinates(center + snapped_pos)
+			snapped_pos = surface_point(uv.x, uv.y) - center
 		var bone_center_y := _sample_spine_center(b_t).y
 		var hip_height := maxf(0.18, snapped_pos.y if p.has("surface_t") else bone_center_y + snapped_pos.y)
 
@@ -306,9 +312,9 @@ func _rebuild_skeleton_and_parts() -> void:
 		part_node.rotation_degrees = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
 		part_node.scale = Vector3.ONE * scl
 		attachment.add_child(part_node)
-		if pid_str == "eye" and p.has("surface_t"):
-			var angle := float(p.surface_angle)
-			var t := float(p.surface_t)
+		if pid_str == "eye":
+			var angle := uv.y
+			var t := uv.x
 			var across := surface_point(t, angle + 0.001) - surface_point(t, angle - 0.001)
 			var along := surface_point(minf(1.0, t + 0.001), angle) - surface_point(maxf(0.0, t - 0.001), angle)
 			var outward := along.cross(across).normalized()

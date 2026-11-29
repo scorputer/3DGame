@@ -71,6 +71,15 @@ func run() -> void:
 	check(cam.fov < old_fov, "Native magnification reaches the studio camera")
 	var eye_button: Button = lab.parts_container.get_child(4)
 	var source := eye_button.get_global_rect().get_center()
+	var fov_before_edge := cam.fov
+	var stage_center := get_viewport().get_visible_rect().size * 0.5
+	var edge := Vector2(950, stage_center.y)
+	touch(2, stage_center, true)
+	touch(7, edge, true)
+	drag(7, edge + Vector2(60, 0), Vector2(60, 0))
+	check(cam.fov < fov_before_edge, "Pinch continues when the second finger starts over a panel")
+	touch(7, edge + Vector2(60, 0), false)
+	touch(2, stage_center, false)
 	var target := cam.unproject_position(lab.rig.to_global(lab.rig.surface_point(0.315, 0.5)))
 	var before: int = lab.working_dna.parts.size()
 	touch(4, source, true)
@@ -83,6 +92,15 @@ func run() -> void:
 		check(a.part_id == "eye" and a.side == -b.side and is_equal_approx(a.surface_t, b.surface_t), "Eyes share a mirrored surface location")
 		lab._part_scale_slider.value = 1.55
 		check(is_equal_approx(a.scale, 1.55) and is_equal_approx(b.scale, 1.55), "Resizing updates both eyes")
+		await ticks(3)
+		var existing: Node3D = lab.rig.skeleton.get_node("PartAttach_%d_eye" % before).get_child(0)
+		var grab := cam.unproject_position(existing.global_position)
+		var destination := cam.unproject_position(lab.rig.to_global(lab.rig.surface_point(0.69, 0.35)))
+		var old_t: float = a.surface_t
+		touch(4, grab, true)
+		drag(4, destination, destination - grab)
+		touch(4, destination, false)
+		check(lab.working_dna.parts.size() == before + 2 and absf(a.surface_t - old_t) > 0.1 and is_equal_approx(a.surface_t, b.surface_t), "Redrag moves both existing eyes between joints")
 		var decoded := CreatureDNA.from_base64_code(lab.working_dna.to_base64_code())
 		check(absf(decoded.parts[before].surface_t - a.surface_t) < 0.0001 and decoded.parts[before].placement == a.placement, "Portable DNA retains continuous placement")
 		lab._on_undo_part_pressed()
