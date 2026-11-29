@@ -40,7 +40,7 @@ def missing_captures(output):
     return missing
 
 
-def run(name, command, output, env, summary=None):
+def run(name, command, output, env, summary=None, timeout=240):
     """A Godot script error can leave the process exit code at zero."""
     log = output / f"{name}.log"
     print(f"Running {name}. Log: {log}", flush=True)
@@ -48,7 +48,7 @@ def run(name, command, output, env, summary=None):
         try:
             result = subprocess.run(
                 command, cwd=ROOT, env=env, stdout=stream,
-                stderr=subprocess.STDOUT, timeout=240, check=False,
+                stderr=subprocess.STDOUT, timeout=timeout, check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             print(error, file=stream)
@@ -121,6 +121,8 @@ def main():
                 [sys.executable, "tools/record_shoreline.py", str(clip)],
                 output, env,
                 r"=== SHELF REPLAY: PASS ===" if replay == "vent" else r"=== SHORELINE REPLAY: PASS ===",
+                # Allow the recorder to finish both rendering and video encoding.
+                timeout=735 if replay == "vent" else 375,
             )
             passed = passed and recorded and clip.is_file() and clip.stat().st_size > 0
     missing = missing_captures(output)

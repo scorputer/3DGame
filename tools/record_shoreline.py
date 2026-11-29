@@ -17,12 +17,14 @@ def main():
              "gl_compatibility", "--resolution", "640x360", "--audio-driver",
              "Dummy", "--write-movie", str(movie), "--fixed-fps", "30",
              f"res://tools/{scene}.tscn"],
-            cwd=Path(__file__).resolve().parents[1], check=True, timeout=240,
+            # The vent replay spans three full vent cycles on a software renderer.
+            cwd=Path(__file__).resolve().parents[1], check=True,
+            timeout=600 if scene == "vent_replay" else 240,
         )
         subprocess.run(
             ["ffmpeg", "-v", "error", "-y", "-i", str(movie), "-c:a", "aac",
              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
-             "-movflags", "+faststart", str(destination)], check=True,
+             "-movflags", "+faststart", str(destination)], check=True, timeout=120,
         )
 
 
