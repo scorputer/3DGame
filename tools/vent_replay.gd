@@ -1,6 +1,7 @@
 extends Node3D
 ## Observe two shelf foragers in the ordinary biome across three vent cycles.
 var tick := 0
+var launches := {}
 var world: Node3D
 var subject: AICreatureAgent
 var witness: AICreatureAgent
@@ -20,6 +21,10 @@ func _ready() -> void:
 	for child in world.get_node("WorldEntities").get_children():
 		if child is HydrothermalGeyser and child.vent_id == "shelf_1":
 			vent = child
+	vent.animal_launched.connect(func(animal: AICreatureAgent):
+		launches[animal.name] = int(launches.get(animal.name, 0)) + 1
+		print("Launch ", tick, " ", animal.name, " position ", animal.position)
+	)
 	var camera := Camera3D.new()
 	add_child(camera)
 	camera.global_position = vent.global_position + Vector3(4, 4.4, 6.5)
@@ -34,6 +39,8 @@ func _physics_process(_delta: float) -> void:
 		print("Shelf tick ", tick, " model ", subject.vent_memory, " witness ", witness.vent_memory)
 	if tick == 1200:
 		var success: bool = subject.vent_memory.get("shelf_1") == "experienced" and witness.vent_memory.get("shelf_1") == "observed"
+		success = success and launches.get(subject.name, 0) == 1 and launches.get(witness.name, 0) == 0
+		print("Firsthand launches ", launches.get(subject.name, 0), ", observer launches ", launches.get(witness.name, 0))
 		print("=== SHELF REPLAY: ", "PASS" if success else "FAIL", " ===")
 		set_physics_process(false)
 		world.queue_free()

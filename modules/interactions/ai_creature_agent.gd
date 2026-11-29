@@ -16,6 +16,7 @@ var retreat_from: Node3D
 var retreat_seconds := 0.0
 var launch_seconds := 0.0
 ## Assigned shelf foragers return to the same feeding ground between interactions.
+var mantle_color := Color("#121d47")
 var forage_site := Vector3.INF
 var state: AIState = AIState.FORAGE
 var state_timer: float = 0.0
@@ -57,6 +58,7 @@ func _spawn_dna_body() -> void:
 	else:
 		dna.species_name = "Luminous Forager"
 		dna.apply_skin_defaults("biolum")
+		dna.base_color_hex = "#" + mantle_color.to_html(false)
 	if role == "forager":
 		for t in [0.33, 0.67]:
 			for side in [-1, 1]:

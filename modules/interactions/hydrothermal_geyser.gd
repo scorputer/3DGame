@@ -5,6 +5,8 @@ extends Area3D
 ## upward & forward toward the shoreline while recharging ATP stamina.
 ## Uses a sculpted craggy volcanic chimney and an animated volumetric plume shader + GPU bubbles.
 
+signal animal_launched(animal: AICreatureAgent)
+
 enum Phase { DORMANT, TELEGRAPHING, ERUPTING, COOLDOWN }
 
 @export var telegraph_sec: float = 2.0
@@ -16,10 +18,12 @@ enum Phase { DORMANT, TELEGRAPHING, ERUPTING, COOLDOWN }
 @export var vent_id := "vent"
 var _warned: Dictionary = {}
 var _witnesses: Dictionary = {}
+var _launched_this_cycle: Dictionary = {}
 var _last_phase := Phase.DORMANT
 var _warning_sound: AudioStreamPlayer3D
 
 var _timer: float = 0.0
+var _vent_light: OmniLight3D
 var _plume_mesh: MeshInstance3D = null
 var _plume_mat: ShaderMaterial = null
 var _bubbles: GPUParticles3D = null
@@ -29,6 +33,10 @@ var _launch_cooldowns: Dictionary = {}
 func _ready() -> void:
 	_timer = phase_offset
 	_build_visuals_and_collider()
+	_vent_light = OmniLight3D.new()
+	_vent_light.position.y = 1.75
+	_vent_light.omni_range = 6.5
+	add_child(_vent_light)
 	_warning_sound = AudioStreamPlayer3D.new()
 	_warning_sound.stream = _make_warning_sound()
 	_warning_sound.max_distance = 14.0
@@ -206,6 +214,7 @@ func _physics_process(delta: float) -> void:
 	if p != _last_phase:
 		if p == Phase.TELEGRAPHING:
 			_warned.clear()
+			_launched_this_cycle.clear()
 			_witnesses.clear()
 			_warning_sound.play(elapsed)
 		elif p == Phase.ERUPTING:
@@ -217,6 +226,8 @@ func _physics_process(delta: float) -> void:
 		if p == Phase.TELEGRAPHING:
 			_plume_mesh.visible = true
 			var buildup := clampf(elapsed / telegraph_sec, 0.0, 1.0)
+			_vent_light.light_color = Color("#72e7ea")
+			_vent_light.light_energy = lerpf(0.25, 1.7, buildup)
 			var width := lerpf(0.82, 0.42, buildup)
 			_plume_mesh.scale = Vector3(width, 0.45 + 0.58 * buildup, width)
 			(_bubbles.process_material as ParticleProcessMaterial).spread = lerpf(24.0, 3.0, buildup)
@@ -225,6 +236,8 @@ func _physics_process(delta: float) -> void:
 			if _bubbles:
 				_bubbles.emitting = true
 		elif p == Phase.ERUPTING:
+			_vent_light.light_color = Color("#ffb171")
+			_vent_light.light_energy = 2.1
 			_plume_mesh.visible = true
 			_plume_mesh.scale = Vector3(1.0, 1.0 + sin(_timer * 20.0) * 0.08, 1.0)
 			_plume_mesh.position.y = 2.15
@@ -232,6 +245,7 @@ func _physics_process(delta: float) -> void:
 			if _bubbles:
 				_bubbles.emitting = true
 		else:
+			_vent_light.light_energy = 0.0
 			_plume_mesh.visible = false
 			if _bubbles:
 				_bubbles.emitting = false
@@ -239,11 +253,19 @@ func _physics_process(delta: float) -> void:
 	if p != Phase.ERUPTING:
 		return
 
+	# Once the warning ends, keep learned animals clear of the still-active
+	# column. Otherwise their forage target leads them straight back into it.
+	var throat := global_position + Vector3.UP * 1.5
+	for animal: AICreatureAgent in get_tree().get_nodes_in_group("shore_animals"):
+		if not _launched_this_cycle.has(animal.get_instance_id()) and animal.vent_memory.has(vent_id) and animal.perceives(throat, 4.5):
+			animal.retreat_from = self
+			animal.retreat_seconds = 0.45
 	for body in get_overlapping_bodies():
-		if body is AICreatureAgent and not _launch_cooldowns.has(body.get_instance_id()):
+		if body is AICreatureAgent and not _launched_this_cycle.has(body.get_instance_id()):
 			body.velocity += launch_impulse
 			body.launch_seconds = 0.8
-			_launch_cooldowns[body.get_instance_id()] = 1.2
+			_launched_this_cycle[body.get_instance_id()] = true
+			animal_launched.emit(body)
 			if _warned.has(body.get_instance_id()):
 				body.vent_memory[vent_id] = "experienced"
 		elif body is CreatureRig and not body.driven_by_agent and not body.preview_mode:

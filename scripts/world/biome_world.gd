@@ -56,6 +56,8 @@ func _populate_vertical_slice_entities() -> void:
 			# Put two foragers within encounter range of the central shelf on a fresh world.
 			ai.position = Vector3(-8.0 if i == 1 else -5.0, -0.65, 5.0)
 			ai.forage_site = ai.position
+			# Stable mantle colors let a player recognize these individuals across visits.
+			ai.mantle_color = Color("#769ba4") if i == 1 else Color("#54978a")
 		var record = records.get(str(ai.name), {})
 		if record is Dictionary:
 			if record.get("memory") is Dictionary:
