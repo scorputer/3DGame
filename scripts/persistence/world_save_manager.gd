@@ -4,6 +4,7 @@ extends Node
 ## so any solo world can be hosted P2P or migrated to a dedicated server later.
 
 const WORLDS_ROOT := "user://worlds"
+const PADDLE_SWIM_SECONDS := 12.0
 
 var active_world_id: String = ""
 var active_world_meta: Dictionary = {}
@@ -32,8 +33,13 @@ func list_saved_worlds() -> Array[Dictionary]:
 	return worlds
 
 
-func create_world(world_name: String, preset_path: String, seed_val: int = 0) -> String:
+func create_world(world_name: String, preset_path: String, seed_val: int = 0, discovery := false) -> String:
 	var clean_id := world_name.strip_edges().to_lower().replace(" ", "_")
+	if discovery:
+		# A separate namespace keeps a same-named Free Play save intact.
+		clean_id = "discovery-" + clean_id.sha256_text()
+		if load_world(clean_id):
+			return clean_id
 	if clean_id.is_empty():
 		clean_id = "luca_world_%d" % Time.get_unix_time_from_system()
 	var world_dir := "%s/%s" % [WORLDS_ROOT, clean_id]
@@ -46,6 +52,7 @@ func create_world(world_name: String, preset_path: String, seed_val: int = 0) ->
 
 	var actual_seed := seed_val if seed_val != 0 else randi()
 	var meta := {
+		"discovery": discovery,
 		"world_id": clean_id,
 		"world_name": world_name,
 		"seed": actual_seed,
@@ -73,6 +80,39 @@ func create_world(world_name: String, preset_path: String, seed_val: int = 0) ->
 	active_world_meta = meta
 	active_ruleset = ruleset
 	return clean_id
+
+
+func in_discovery() -> bool:
+	return not active_world_id.is_empty() and active_world_meta.get("discovery", false)
+
+
+func register_lineage(dna: CreatureDNA) -> void:
+	if in_discovery() and dna != null and dna.lineage_id.is_empty():
+		dna.lineage_id = dna.recompute_hash()
+
+
+func part_available(kind: String, dna: CreatureDNA) -> bool:
+	if kind != "paddle_fin" or not in_discovery():
+		return true
+	var progress: Dictionary = active_world_meta.get("swim_seconds", {})
+	return dna != null and float(progress.get(dna.lineage_id, 0.0)) >= PADDLE_SWIM_SECONDS
+
+
+func record_powered_swim(seconds: float, dna: CreatureDNA) -> void:
+	if not in_discovery() or dna == null or seconds <= 0.0:
+		return
+	register_lineage(dna)
+	var progress: Dictionary = active_world_meta.get("swim_seconds", {})
+	var before := float(progress.get(dna.lineage_id, 0.0))
+	if before >= PADDLE_SWIM_SECONDS:
+		return
+	var after := minf(PADDLE_SWIM_SECONDS, before + seconds)
+	progress[dna.lineage_id] = after
+	active_world_meta["swim_seconds"] = progress
+	if floori(before / 3.0) != floori(after / 3.0):
+		_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
+	if after >= PADDLE_SWIM_SECONDS:
+		GameEventBus.world_toast.emit("A paddle fin appeared in Movement.")
 
 
 func load_world(world_id: String) -> bool:

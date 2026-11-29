@@ -9,6 +9,7 @@ const MIN_SPINE_SEGMENTS := 2
 const MAX_SPINE_SEGMENTS := 24
 
 const PART_CATALOG := {
+	"paddle_fin": {"rig_kind": "fin", "sprint_atp": 0.85, "name": "Paddle Fin", "cost": 18, "thrust": 26.0, "grip": -2.0, "armor": 0.0, "bite": 0.0, "social": 0.0, "drag": 0.03},
 	"fin": {"sprint_atp": 0.5, "name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
 	"limb": {"sprint_atp": 1.0, "name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
 	"mandible": {"sprint_atp": 0.55, "name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03},
@@ -54,6 +55,8 @@ const SKIN_CATALOG := {
 @export var species_name: String = "Proto-LUCA"
 @export var creator_id: String = "local_player"
 @export var genome_hash: String = ""
+## Discovery follows the founding genome across subsequent edits.
+@export var lineage_id: String = ""
 @export var parent_hashes: PackedStringArray = PackedStringArray()
 
 @export_group("Morphology")
@@ -233,6 +236,8 @@ func recompute_hash() -> String:
 func to_dict() -> Dictionary:
 	recompute_hash()
 	var d := to_canonical_dict()
+	if not lineage_id.is_empty():
+		d["lineage_id"] = lineage_id
 	d["genome_hash"] = genome_hash
 	return d
 
@@ -240,6 +245,7 @@ func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary) -> CreatureDNA:
 	var dna := CreatureDNA.new()
 	dna.dna_version = int(d.get("dna_version", DNA_VERSION))
+	dna.lineage_id = str(d.get("lineage_id", ""))
 	dna.species_name = str(d.get("species_name", "Imported Organism"))
 	dna.creator_id = str(d.get("creator_id", "unknown"))
 	var ph: Array = d.get("parent_hashes", [])

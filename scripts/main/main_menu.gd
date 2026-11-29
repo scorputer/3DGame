@@ -24,7 +24,29 @@ func _ready() -> void:
 
 
 func _on_sculpt_lab_pressed() -> void:
+	if WorldSaveManager.in_discovery():
+		WorldSaveManager.active_world_id = ""
+		WorldSaveManager.active_world_meta = {}
+		WorldSaveManager.active_ruleset = null
 	get_tree().change_scene_to_file("res://scenes/creator/creature_sculpting_lab.tscn")
+
+
+func _on_discovery_pressed() -> void:
+	var world_name := world_name_input.text.strip_edges()
+	if world_name.is_empty():
+		world_name = "Discovery Shore"
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer or multiplayer.multiplayer_peer is WebRTCMultiplayerPeer:
+		NetworkManager.close_session()
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	WorldSaveManager.create_world(world_name, PRESETS[preset_option.selected], 0, true)
+	var saved := WorldSaveManager.load_player_state("peer_1")
+	if saved.get("dna") is Dictionary and not saved.dna.is_empty():
+		DNAStorage.active_player_dna = CreatureDNA.from_dict(saved.dna)
+	WorldSaveManager.register_lineage(DNAStorage.active_player_dna)
+	if not saved.has("dna"):
+		saved["dna"] = DNAStorage.active_player_dna.to_dict()
+		WorldSaveManager.save_player_state("peer_1", saved)
+	get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
 
 
 func _on_host_pressed() -> void:

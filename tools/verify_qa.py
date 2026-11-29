@@ -14,7 +14,8 @@ ENGINE_ERROR = re.compile(r"^\s*(?:SCRIPT ERROR|SHADER ERROR|ERROR):", re.M)
 # Every file must come from this invocation, including both sides of the UI check.
 EXPECTED_CAPTURES = {
     "creator_matrix": (
-        "00_baseline_scales", "palette_categories", "palette_options", "chitin_after_input", "01_mucous_tadpole_3seg",
+        "00_baseline_scales", "palette_categories", "palette_options", "paddle_fin",
+        "chitin_after_input", "01_mucous_tadpole_3seg",
         "02_scales_swimmer_8seg", "03_chitin_armored_16seg",
         "04_biolum_serpent_24seg", "05_feathers_glider_10seg",
         *(f"stress_{skin}_{girth:03d}"
@@ -101,7 +102,12 @@ def main():
          "res://tests/vent_encounter.tscn"],
         output, env, r"=== VENT SUMMARY: [1-9]\d* passed, 0 failed ===",
     )
-    passed = units and startup and touch and motion and encounter
+    discovery = run(
+        "discovery", [GODOT, "--headless", "--fixed-fps", "60",
+                      "res://tests/discovery.tscn"],
+        output, env, r"=== DISCOVERY SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = units and startup and touch and motion and encounter and discovery
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),

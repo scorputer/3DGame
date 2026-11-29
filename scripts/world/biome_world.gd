@@ -90,6 +90,9 @@ func _spawn_peer_creature(peer_id: int) -> void:
 		rig.active_dna = CreatureDNA.from_dict(saved["dna"])
 
 	players_root.add_child(rig, true)
+	if peer_id == 1 and WorldSaveManager.in_discovery():
+		WorldSaveManager.register_lineage(rig.active_dna)
+		rig.powered_swim.connect(func(seconds: float): WorldSaveManager.record_powered_swim(seconds, rig.active_dna))
 	_refresh_hud()
 
 
@@ -111,6 +114,11 @@ func _on_peers_changed(_peers: Array) -> void:
 
 
 func _on_open_lab_pressed() -> void:
+	if WorldSaveManager.in_discovery():
+		_on_save_pressed()
+		var player := players_root.get_node_or_null("1") as CreatureRig
+		if player:
+			DNAStorage.active_player_dna = player.active_dna.duplicate(true)
 	get_tree().change_scene_to_file("res://scenes/creator/creature_sculpting_lab.tscn")
 
 
@@ -136,4 +144,6 @@ func _refresh_hud(extra: String = "") -> void:
 	var w_name: String = WorldSaveManager.active_world_meta.get("world_name", "Devonian World")
 	var eco_name: String = WorldSaveManager.active_ruleset.display_name if WorldSaveManager.active_ruleset else "Balanced"
 	var peer_cnt := maxi(1, NetworkManager.connected_peers.size())
+	if WorldSaveManager.in_discovery():
+		eco_name = "Discovery · " + eco_name
 	hud_label.text = "World: %s | Mode: %s | Peers: %d %s" % [w_name, eco_name, peer_cnt, extra]

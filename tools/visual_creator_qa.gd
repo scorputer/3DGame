@@ -124,6 +124,11 @@ func _run_visual_controls_suite() -> void:
 	_lab.palette.open_category("Movement")
 	await _wait_frames(4)
 	_save(get_viewport().get_texture().get_image(), "palette_options.png")
+	_lab.palette.choose("paddle_fin")
+	await _wait_frames()
+	_save(get_viewport().get_texture().get_image(), "paddle_fin.png")
+	_assert_visual_change("Paddle blade has a distinct portrait",
+		_lab.palette.portraits["fin"].get_image(), _lab.palette.portraits["paddle_fin"].get_image(), 0.03)
 	_lab.palette.show_categories()
 	var base_img := await _capture()
 	_save(base_img, "00_baseline_scales.png")

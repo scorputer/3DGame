@@ -3,11 +3,11 @@ extends VBoxContainer
 signal part_chosen(kind: String)
 
 const CATEGORIES := {
-	"Movement": ["fin", "limb"],
+	"Movement": ["fin", "limb", "paddle_fin"],
 	"Senses": ["eye", "siphon"],
 	"Defense": ["plate", "mandible"],
 }
-const LABELS := {"fin": "Hydro-fin", "limb": "Limb", "eye": "Eye", "siphon": "Siphon",
+const LABELS := {"fin": "Hydro-fin", "paddle_fin": "Paddle fin", "limb": "Limb", "eye": "Eye", "siphon": "Siphon",
 	"plate": "Ridge plate", "mandible": "Jaw set"}
 
 var category := ""
@@ -20,6 +20,7 @@ var details := Label.new()
 var _skin_meshes: Array[MeshInstance3D] = []
 var _portrait_views: Array[SubViewport] = []
 var _appearance: Array = []
+var discovery_dna: CreatureDNA
 
 
 func setup(rig: CreatureRig) -> void:
@@ -62,7 +63,7 @@ func _portrait(rig: CreatureRig, kind: String) -> Texture2D:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = bounds.size.length() * 0.92
 	# The fin is a thin membrane. Look down onto its swept surface.
-	var direction := Vector3(0.45, 1.9, 0.4) if kind == "fin" else Vector3(1.1, 0.8, 1.5)
+	var direction := Vector3(0.45, 1.9, 0.4) if kind in ["fin", "paddle_fin"] else Vector3(1.1, 0.8, 1.5)
 	camera.position = bounds.get_center() + direction
 	camera.look_at(bounds.get_center())
 	var env := Environment.new()
@@ -104,7 +105,7 @@ func show_categories() -> void:
 	heading.disabled = true
 	details.hide()
 	for title: String in CATEGORIES:
-		var tile := _tile(title, title, CATEGORIES[title])
+		var tile := _tile(title, title, CATEGORIES[title].slice(0, 2))
 		tile.pressed.connect(open_category.bind(title))
 	part_chosen.emit("")
 
@@ -115,6 +116,8 @@ func open_category(title: String) -> void:
 	heading.text = "‹  Categories   /   " + title
 	heading.disabled = false
 	for kind: String in CATEGORIES[title]:
+		if not WorldSaveManager.part_available(kind, discovery_dna):
+			continue
 		var tile := _tile(kind, LABELS[kind], [kind])
 		tile.tooltip_text = CreatureDNA.PART_CATALOG[kind].name
 		tile.set_meta("part_id", kind)

@@ -4,6 +4,8 @@ extends CharacterBody3D
 ## Generates a lofted, tapered, spine-curved organic torso mesh and sculpted anatomical parts
 ## (no static capsule pills or raw primitive placeholders).
 
+signal powered_swim(seconds: float)
+
 @export var move_speed: float = 7.5
 @export var sprint_multiplier: float = 1.65
 @export var water_level_y: float = 0.25
@@ -313,6 +315,7 @@ func _rebuild_skeleton_and_parts() -> void:
 		var b_t := float(maxi(0, b_idx)) / maxf(1.0, float(seg_count - 1)) * 0.82 + 0.08
 		var raw_pos := Vector3(float(off[0]), float(off[1]), float(off[2]))
 		var pid_str: String = str(p.get("part_id", "fin"))
+		pid_str = CreatureDNA.PART_CATALOG.get(pid_str, {}).get("rig_kind", pid_str)
 		var p_side: int = int(p.get("side", 1))
 		if p_side == 0:
 			p_side = 1
@@ -408,7 +411,25 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 	if side == 0:
 		side = 1
 
-	if pid == "fin":
+	if pid == "paddle_fin":
+		# A broad, rounded blade with a narrow wrist. Build both faces for the film of skin.
+		var outline := PackedVector2Array([Vector2(0.0, 0.08), Vector2(0.25, 0.10),
+			Vector2(0.44, 0.22), Vector2(0.66, 0.18), Vector2(0.76, 0.0),
+			Vector2(0.68, -0.23), Vector2(0.46, -0.30), Vector2(0.22, -0.13), Vector2(0.0, -0.08)])
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(outline.size()):
+			var a := outline[i]
+			var b := outline[(i + 1) % outline.size()]
+			for point in [Vector2(0.41, -0.02), a, b, Vector2(0.41, -0.02), b, a]:
+				surface.set_uv(Vector2(point.x / 0.76, (point.y + 0.30) / 0.52))
+				surface.add_vertex(Vector3(point.x * side, 0.045 - 0.10 * point.x, point.y))
+		surface.generate_normals()
+		var blade := MeshInstance3D.new()
+		blade.mesh = surface.commit()
+		blade.material_override = skin_mat
+		holder.add_child(blade)
+	elif pid == "fin":
 		# Swept organic airfoil pectoral fin
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -724,6 +745,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 9.81 * delta
 
 	move_and_slide()
+	if powered_swim.has_connections() and body_depth > 0.0 and not is_on_floor() and dir.length_squared() > 0.01:
+		var travel := get_real_velocity()
+		# Holding a direction against a rock or riding a ballistic vent impulse is not a swim stroke.
+		if absf(travel.y) < 2.0 and travel.dot(dir.normalized()) > 0.35 and Vector2(travel.x, travel.z).length() <= spd * 1.1:
+			powered_swim.emit(delta)
 
 	if dir.length() > 0.1:
 		var target_yaw := atan2(dir.x, dir.z)

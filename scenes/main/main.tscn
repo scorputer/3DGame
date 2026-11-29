@@ -43,6 +43,11 @@ placeholder_text = "World Name (e.g. Devonian_Sanctuary)"
 [node name="PresetOption" type="OptionButton" parent="CenterContainer/PanelContainer/VBox"]
 layout_mode = 2
 
+[node name="DiscoveryButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+text = "Play or Resume Discovery (Solo)"
+tooltip_text = "Use the world name above to return to your discoveries."
+
 [node name="HostButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
 layout_mode = 2
 text = "Create & Host World (LAN P2P Listen-Server)"
@@ -66,5 +71,6 @@ text = "Ready."
 horizontal_alignment = 1
 
 [connection signal="pressed" from="CenterContainer/PanelContainer/VBox/SculptLabButton" to="." method="_on_sculpt_lab_pressed"]
+[connection signal="pressed" from="CenterContainer/PanelContainer/VBox/DiscoveryButton" to="." method="_on_discovery_pressed"]
 [connection signal="pressed" from="CenterContainer/PanelContainer/VBox/HostButton" to="." method="_on_host_pressed"]
 [connection signal="pressed" from="CenterContainer/PanelContainer/VBox/JoinRow/JoinButton" to="." method="_on_join_pressed"]

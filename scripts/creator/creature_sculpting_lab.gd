@@ -50,6 +50,8 @@ func _ready() -> void:
 			"lab_pedestal", Color("#111b24"), Color("#243442"), 0.05, 0.55, 0.85, 5.0
 		)
 	working_dna = DNAStorage.active_player_dna.duplicate(true) if DNAStorage.active_player_dna else CreatureDNA.create_default()
+	WorldSaveManager.register_lineage(working_dna)
+	palette.discovery_dna = working_dna
 
 	species_input.text = working_dna.species_name
 	species_input.text_changed.connect(_on_species_name_changed)
@@ -248,6 +250,9 @@ func _on_import_code_pressed() -> void:
 	_selection.clear()
 	_inspecting_placement = false
 	working_dna = imported
+	WorldSaveManager.register_lineage(working_dna)
+	palette.discovery_dna = working_dna
+	palette.show_categories()
 	species_input.text = working_dna.species_name
 	length_slider.value = working_dna.spine_length_scale
 	arch_slider.value = working_dna.spine_arch
@@ -257,6 +262,10 @@ func _on_import_code_pressed() -> void:
 func _on_spawn_world_pressed() -> void:
 	DNAStorage.active_player_dna = working_dna.duplicate(true)
 	DNAStorage.save_dna_json(DNAStorage.active_player_dna)
+	if WorldSaveManager.in_discovery():
+		var state := WorldSaveManager.load_player_state("peer_1")
+		state["dna"] = working_dna.to_dict()
+		WorldSaveManager.save_player_state("peer_1", state)
 	if WorldSaveManager.active_world_id.is_empty():
 		WorldSaveManager.create_world("Lab_Preview_World", PREVIEW_RULES.resource_path)
 	get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
@@ -592,6 +601,8 @@ func _next_placement_id() -> int:
 
 
 func place_surface(kind: String, point: Vector3) -> void:
+	if _editing < 0 and not WorldSaveManager.part_available(kind, working_dna):
+		return
 	var uv := rig.surface_coordinates(point)
 	if _editing < 0:
 		var group := _next_placement_id()

@@ -1,4 +1,4 @@
-# LUCA: Genesis to Cosmos — Godot 4.7.2 `v1.0.2-alpha`
+# LUCA: Genesis to Cosmos — Godot 4.7.2
 
 Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 decoupled specialist modules over a typed `GameEventBus`.
 
@@ -41,7 +41,7 @@ player's movement. Run it alone after importing the project with
 In the creator, select a pictured category, then a part. Drag it to the torso
 or tap the tile and then an open spot. The inspector shows per-part EP cost,
 added ATP per second of sprinting under the world's rules, and biomechanical
-modifiers. Mirror new placements applies to all six options. It creates two
+modifiers. Mirror new placements applies to every part option. It creates two
 linked parts off-center or one on the midline. Existing pairs stay linked when
 the toggle changes. Drag a placed part by its base to reposition it, or
 select it and adjust Part Scale. Undo removes the last placement together with
@@ -49,6 +49,15 @@ its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or
 skin retains the placement. The Lab holds the creature still for precise placement. In the world, legs alternate between planted and swinging phases, fins stroke in water, and skin-covered parts inherit the torso texture.
 
+
+### Discovery
+
+Choose **Play or Resume Discovery (Solo)** in the lobby. The world name selects
+the save. Twelve cumulative seconds of active swimming open the paddle fin in
+**Movement** for that lineage in that world. Walking and passive drifting do
+not count. Skin changes, renaming and further sculpting retain the discovery.
+The paddle fin trades extra thrust for greater drag and sprint energy use.
+The lobby's regular Creature Lab has every part available for experimentation.
 
 ### Shoreline encounter
 
