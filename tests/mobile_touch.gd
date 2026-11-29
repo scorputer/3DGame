@@ -144,5 +144,6 @@ func run() -> void:
 	world.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await TestSuiteBase.drain_audio(get_tree())
 	print("=== MOBILE TOUCH SUMMARY: %d failed ===" % failures)
 	get_tree().quit(1 if failures else 0)

@@ -39,4 +39,5 @@ func _physics_process(_delta: float) -> void:
 		world.queue_free()
 		for i in range(4):
 			await get_tree().physics_frame
+		await TestSuiteBase.drain_audio(get_tree())
 		get_tree().quit(0 if success else 1)

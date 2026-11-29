@@ -87,6 +87,7 @@ func _turn_checks(rig: CreatureRig, checks: TestSuiteBase) -> void:
 			var inside_ticks := 0
 			var outside_ticks := 0
 			var maximum_slide := 0.0
+			var furthest := 0.0
 			for tick in range(420):
 				rig.rotation.y += direction * 3.0 / 60.0
 				rig.animate_motion(1.0 / 60.0, Vector3.ZERO, true)
@@ -99,14 +100,19 @@ func _turn_checks(rig: CreatureRig, checks: TestSuiteBase) -> void:
 							inside_ticks += 1
 						else:
 							outside_ticks += 1
-						if part.get("old_anchor", Vector3.INF) == part.anchor:
+						if part.get("old_anchor", Vector3.INF) != part.anchor:
+							part.first_toe = toe.global_position
+						else:
+							furthest = maxf(furthest, toe.global_position.distance_to(part.first_toe))
 							maximum_slide = maxf(maximum_slide, toe.global_position.distance_to(part.old_toe))
 						part.old_anchor = part.anchor
 					else:
 						part.old_anchor = Vector3.INF
 					part.old_toe = toe.global_position
+			print("Turn ", size, " ", direction, " peak per frame ", maximum_slide, " stance drift ", furthest)
+			checks.assert_true(furthest < 0.005, "Toe holds within 5 mm across the entire stance")
 			checks.assert_gt(float(inside_ticks - outside_ticks), 20.0, "Inside leg supports more of a turn at scale %s, direction %s" % [size, direction])
-			checks.assert_true(maximum_slide < 0.045, "Planted toe frame drift stays below 4.5 cm (measured %.3f)" % maximum_slide)
+			checks.assert_true(maximum_slide < 0.005, "Planted toe frame drift stays below 5 mm (measured %.3f)" % maximum_slide)
 	checks.assert_gt(cadences[0], cadences[1], "Short legs take quicker steps at the same travel speed")
 	rig.is_submerged = true
 	rig.animate_motion(1.0 / 60.0, Vector3.BACK, false)

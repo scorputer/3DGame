@@ -71,6 +71,7 @@ func _ready() -> void:
 	for child in get_children():
 		child.queue_free()
 	await _ticks(4)
+	await TestSuiteBase.drain_audio(get_tree())
 	for failure in checks.failures:
 		printerr(failure)
 	print("=== VENT SUMMARY: %d passed, %d failed ===" % [checks.passed, checks.failed])

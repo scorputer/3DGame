@@ -29,3 +29,11 @@ func assert_gt(actual: float, threshold: float, msg: String) -> void:
 	else:
 		failed += 1
 		failures.append("FAIL: %s (expected > %s, actual=%s)" % [msg, str(threshold), str(actual)])
+
+
+static func drain_audio(tree: SceneTree) -> void:
+	# Movie and fixed-FPS tests can finish before the real-time audio thread
+	# releases its final playback buffer. Give both threads a few updates.
+	for i in range(8):
+		OS.delay_msec(20)
+		await tree.process_frame
