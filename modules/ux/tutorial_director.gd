@@ -41,8 +41,8 @@ func _build_3d_beacon() -> void:
 
 func _configure_adaptive_steps() -> void:
 	var rules := WorldSaveManager.active_ruleset
-	var is_sanctuary := rules != null and rules.zero_punishment_sandbox
-	var is_darwinian := rules != null and rules.mode == EcologyRuleset.Mode.DARWINIAN_CRUCIBLE
+	var is_sanctuary: bool = (ruleset == null) or (not ruleset.lethal_starvation)
+	var is_darwinian: bool = (ruleset != null) and ruleset.lethal_starvation
 
 	steps = [
 		{

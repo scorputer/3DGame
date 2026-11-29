@@ -173,9 +173,9 @@ func _build_cooksonia_mesh() -> ArrayMesh:
 		)
 		# Left & right Y-forked branches swelling into bulbous sporangia cups
 		for side in [-1.0, 1.0]:
-			var b1 := fork_pt + rot * Vector3(0.12 * side * h, 0.26 * h, 0.04 * side * h)
-			var b2 := fork_pt + rot * Vector3(0.22 * side * h, 0.46 * h, 0.07 * side * h)
-			var cup := fork_pt + rot * Vector3(0.24 * side * h, 0.54 * h, 0.08 * side * h)
+			var b1: Variant = fork_pt + rot * Vector3(0.12 * side * h, 0.26 * h, 0.04 * side * h)
+			var b2: Variant = fork_pt + rot * Vector3(0.22 * side * h, 0.46 * h, 0.07 * side * h)
+			var cup: Variant = fork_pt + rot * Vector3(0.24 * side * h, 0.54 * h, 0.08 * side * h)
 			_append_organic_branch(
 				st,
 				[fork_pt, b1, b2, cup],
