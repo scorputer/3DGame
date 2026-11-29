@@ -9,17 +9,18 @@ from pathlib import Path
 
 def main():
     destination = Path(sys.argv[1]).resolve()
+    scene = "vent_replay" if destination.stem == "vent" else "shoreline_replay"
     with tempfile.TemporaryDirectory() as directory:
         movie = Path(directory) / "shoreline.avi"
         subprocess.run(
             [os.environ.get("GODOT_BIN", "godot"), "--rendering-method",
              "gl_compatibility", "--resolution", "640x360", "--audio-driver",
              "Dummy", "--write-movie", str(movie), "--fixed-fps", "30",
-             "res://tools/shoreline_replay.tscn"],
+             f"res://tools/{scene}.tscn"],
             cwd=Path(__file__).resolve().parents[1], check=True, timeout=240,
         )
         subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-i", str(movie), "-an",
+            ["ffmpeg", "-v", "error", "-y", "-i", str(movie), "-c:a", "aac",
              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
              "-movflags", "+faststart", str(destination)], check=True,
         )

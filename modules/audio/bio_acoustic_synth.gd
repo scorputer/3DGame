@@ -51,3 +51,10 @@ func _process(_delta: float) -> void:
 			sample += sin(float(n["phase"])) * env
 			n["t"] = float(n["t"]) + (1.0 / _sample_rate)
 		_playback.push_frame(Vector2(sample, sample))
+
+
+func _exit_tree() -> void:
+	if _player:
+		_player.stop()
+		_player.stream = null
+	_playback = null

@@ -13,6 +13,12 @@ enum Phase { DORMANT, TELEGRAPHING, ERUPTING, COOLDOWN }
 @export var launch_impulse: Vector3 = Vector3(11.0, 13.5, 0.0)
 @export var phase_offset: float = 0.0
 
+@export var vent_id := "vent"
+var _warned: Dictionary = {}
+var _witnesses: Dictionary = {}
+var _last_phase := Phase.DORMANT
+var _warning_sound: AudioStreamPlayer3D
+
 var _timer: float = 0.0
 var _plume_mesh: MeshInstance3D = null
 var _plume_mat: ShaderMaterial = null
@@ -23,6 +29,31 @@ var _launch_cooldowns: Dictionary = {}
 func _ready() -> void:
 	_timer = phase_offset
 	_build_visuals_and_collider()
+	_warning_sound = AudioStreamPlayer3D.new()
+	_warning_sound.stream = _make_warning_sound()
+	_warning_sound.max_distance = 14.0
+	_warning_sound.unit_size = 3.0
+	_warning_sound.volume_db = -10.0
+	add_child(_warning_sound)
+
+
+func _make_warning_sound() -> AudioStreamWAV:
+	# A rising, pulsing rumble. Bake it once so pitch follows the plume timer.
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 11025
+	var samples := maxi(1, roundi(stream.mix_rate * telegraph_sec))
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	var phase := 0.0
+	for i in range(samples):
+		var t := float(i) / samples
+		phase += TAU * lerpf(95.0, 260.0, t) / stream.mix_rate
+		var pulse := 0.6 + 0.4 * sin(TAU * (3.0 * t + 4.0 * t * t))
+		var envelope := smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.95, 1.0, t))
+		data.encode_s16(i * 2, roundi(12000.0 * envelope * pulse * sin(phase)))
+	stream.data = data
+	return stream
 
 
 func _build_chimney_mesh() -> ArrayMesh:
@@ -166,13 +197,29 @@ func current_phase() -> Phase:
 func _physics_process(delta: float) -> void:
 	_timer += delta
 	for k in _launch_cooldowns.keys():
-		_launch_cooldowns[k] = maxf(0.0, float(_launch_cooldowns[k]) - delta)
+		_launch_cooldowns[k] = float(_launch_cooldowns[k]) - delta
+		if _launch_cooldowns[k] <= 0.0:
+			_launch_cooldowns.erase(k)
 
 	var p := current_phase()
+	var elapsed := fmod(_timer, telegraph_sec + erupt_sec + cooldown_sec)
+	if p != _last_phase:
+		if p == Phase.TELEGRAPHING:
+			_warned.clear()
+			_witnesses.clear()
+			_warning_sound.play(elapsed)
+		elif p == Phase.ERUPTING:
+			_finish_observations()
+		_last_phase = p
+	if p == Phase.TELEGRAPHING:
+		_watch_warning()
 	if _plume_mesh and _plume_mat:
 		if p == Phase.TELEGRAPHING:
 			_plume_mesh.visible = true
-			_plume_mesh.scale = Vector3(0.65, 0.55 + sin(_timer * 16.0) * 0.06, 0.65)
+			var buildup := clampf(elapsed / telegraph_sec, 0.0, 1.0)
+			var width := lerpf(0.82, 0.42, buildup)
+			_plume_mesh.scale = Vector3(width, 0.45 + 0.58 * buildup, width)
+			(_bubbles.process_material as ParticleProcessMaterial).spread = lerpf(24.0, 3.0, buildup)
 			_plume_mesh.position.y = 1.70
 			_plume_mat.set_shader_parameter("plume_color", Color(0.20, 0.88, 0.85, 0.26))
 			if _bubbles:
@@ -193,11 +240,55 @@ func _physics_process(delta: float) -> void:
 		return
 
 	for body in get_overlapping_bodies():
-		if body is CreatureRig:
+		if body is AICreatureAgent and not _launch_cooldowns.has(body.get_instance_id()):
+			body.velocity += launch_impulse
+			body.launch_seconds = 0.8
+			_launch_cooldowns[body.get_instance_id()] = 1.2
+			if _warned.has(body.get_instance_id()):
+				body.vent_memory[vent_id] = "experienced"
+		elif body is CreatureRig and not body.driven_by_agent and not body.preview_mode:
+			# Stationary planted legs can absorb the surge. Moving into the
+			# column, or entering while swimming, still rides the slingshot.
+			if body.braced:
+				continue
 			var bid := body.name
 			if float(_launch_cooldowns.get(bid, 0.0)) <= 0.0:
 				_launch_cooldowns[bid] = 1.2
 				body.velocity += launch_impulse
 				body.atp_stamina = minf(100.0, body.atp_stamina + 35.0)
 				GameEventBus.geyser_launched.emit(bid, global_position, launch_impulse)
-				GameEventBus.world_toast.emit("Hydrothermal Slingshot! +35 ATP boost toward the shoreline!")
+
+func _watch_warning() -> void:
+	var throat := global_position + Vector3.UP * 1.5
+	var observers: Array[AICreatureAgent] = []
+	var demonstrators: Array[AICreatureAgent] = []
+	for animal: AICreatureAgent in get_tree().get_nodes_in_group("shore_animals"):
+		if not animal.perceives(throat, 7.5):
+			continue
+		_warned[animal.get_instance_id()] = true
+		if animal.vent_memory.has(vent_id) and animal.global_position.distance_to(throat) < 4.5:
+			animal.retreat_from = self
+			animal.retreat_seconds = 0.45
+			var away := animal.global_position - global_position
+			away.y = 0.0
+			if animal.state == AICreatureAgent.AIState.AVOID_VENT and animal.get_real_velocity().dot(away.normalized()) > 0.5:
+				demonstrators.append(animal)
+		elif not animal.vent_memory.has(vent_id):
+			observers.append(animal)
+	for observer in observers:
+		for model in demonstrators:
+			if observer.perceives(model.global_position + Vector3.UP * 0.75, 5.5, model):
+				_witnesses[observer.get_instance_id()] = true
+				break
+
+
+func _finish_observations() -> void:
+	var throat := global_position + Vector3.UP * 1.5
+	for animal: AICreatureAgent in get_tree().get_nodes_in_group("shore_animals"):
+		if _witnesses.has(animal.get_instance_id()) and animal.perceives(throat, 7.5):
+			animal.vent_memory[vent_id] = "observed"
+
+func _exit_tree() -> void:
+	if _warning_sound:
+		_warning_sound.stop()
+		_warning_sound.stream = null

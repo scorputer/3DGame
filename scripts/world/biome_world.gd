@@ -30,7 +30,8 @@ func _populate_vertical_slice_entities() -> void:
 	for idx in range(geyser_coords.size()):
 		var pt: Vector2 = geyser_coords[idx]
 		var g := HydrothermalGeyser.new()
-		g.phase_offset = idx * 2.1
+		g.vent_id = "shelf_%d" % idx
+		g.phase_offset = 0.0 if idx == 1 else (idx + 1) * 2.1
 		g.position = Vector3(pt.x, DevonianTidalShore.get_terrain_height(pt.x, pt.y) - 0.1, pt.y)
 		entities_root.add_child(g)
 
@@ -43,12 +44,25 @@ func _populate_vertical_slice_entities() -> void:
 		entities_root.add_child(sp)
 
 	# Spawn 6 Emergent AI Creatures (4 Foragers, 2 Predators)
+	var records := WorldSaveManager.load_shore_animals()
 	for i in range(6):
 		var ai := AICreatureAgent.new()
+		ai.name = "animal_%d" % i
 		ai.role = "predator" if i % 3 == 0 else "forager"
 		var ax := randf_range(-14.0, 6.0)
 		var az := randf_range(-14.0, 14.0)
 		ai.position = Vector3(ax, DevonianTidalShore.get_terrain_height(ax, az) + 1.0, az)
+		if i == 1 or i == 2:
+			# Put two foragers within encounter range of the central shelf on a fresh world.
+			ai.position = Vector3(-8.0 if i == 1 else -5.0, -0.65, 5.0)
+			ai.forage_site = ai.position
+		var record = records.get(str(ai.name), {})
+		if record is Dictionary:
+			if record.get("memory") is Dictionary:
+				ai.vent_memory = record.memory.duplicate()
+			var pos = record.get("position", [])
+			if pos is Array and pos.size() == 3:
+				ai.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
 		entities_root.add_child(ai)
 
 
@@ -99,6 +113,12 @@ func _on_open_lab_pressed() -> void:
 
 
 func _on_save_pressed() -> void:
+	var records := {}
+	for animal in entities_root.get_children():
+		if animal is AICreatureAgent:
+			var p: Vector3 = animal.position
+			records[str(animal.name)] = {"position": [p.x, p.y, p.z], "memory": animal.vent_memory}
+	WorldSaveManager.save_shore_animals(records)
 	for child in players_root.get_children():
 		if child is CreatureRig:
 			WorldSaveManager.save_player_state("peer_" + child.name, {

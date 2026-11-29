@@ -5,11 +5,18 @@ extends CharacterBody3D
 ## - Darwinian Crucible: predators actively stalk & extract; foragers flee.
 ## - Sanctuary Diversity: zero lethal predation; species inspect curiously & harmonize socially.
 
-enum AIState { FORAGE, CURIOUS_INSPECT, SOCIAL_ORBIT, FLEE, STALK_PREDATE, STUNNED }
+enum AIState { FORAGE, CURIOUS_INSPECT, SOCIAL_ORBIT, FLEE, STALK_PREDATE, STUNNED, AVOID_VENT }
 
 @export var role: String = "forager" # "forager" or "predator"
 @export var cruise_speed: float = 4.2
 
+## Keys identify vents within this world. Values record the source of learning.
+var vent_memory: Dictionary = {}
+var retreat_from: Node3D
+var retreat_seconds := 0.0
+var launch_seconds := 0.0
+## Assigned shelf foragers return to the same feeding ground between interactions.
+var forage_site := Vector3.INF
 var state: AIState = AIState.FORAGE
 var state_timer: float = 0.0
 var social_bond_timer: float = 0.0
@@ -21,6 +28,7 @@ const CREATURE_SCENE := preload("res://scenes/creature/creature_rig.tscn")
 
 
 func _ready() -> void:
+	add_to_group("shore_animals")
 	GameEventBus.social_call_emitted.connect(_on_social_call_heard)
 	GameEventBus.bio_flash_triggered.connect(_on_bio_flash_seen)
 	_spawn_dna_body()
@@ -33,6 +41,7 @@ func _spawn_dna_body() -> void:
 	cap.radius = 0.45
 	cap.height = 1.6
 	col.shape = cap
+	col.position.y = 0.8
 	add_child(col)
 
 	var dna := CreatureDNA.create_default()
@@ -48,20 +57,28 @@ func _spawn_dna_body() -> void:
 	else:
 		dna.species_name = "Luminous Forager"
 		dna.apply_skin_defaults("biolum")
+	if role == "forager":
+		for t in [0.33, 0.67]:
+			for side in [-1, 1]:
+				dna.parts.append({"part_id": "limb", "surface_t": t, "side": side,
+					"surface_angle": -0.62 if side == 1 else PI + 0.62})
 	dna.recompute_hash()
 
 	_rig_visual = CREATURE_SCENE.instantiate() as CreatureRig
-	_rig_visual.preview_mode = true
+	_rig_visual.driven_by_agent = true
+	_rig_visual.collision_layer = 0
+	_rig_visual.collision_mask = 0
+	_rig_visual.get_node("CollisionShape3D").disabled = true
 	_rig_visual.active_dna = dna
 	add_child(_rig_visual)
 
 
 func _physics_process(delta: float) -> void:
 	if stun_timer > 0.0:
-		stun_timer -= delta
+		stun_timer = maxf(0.0, stun_timer - delta)
 		rotate_z(delta * 4.5)
-		return
-	rotation.z = lerpf(rotation.z, 0.0, 6.0 * delta)
+	else:
+		rotation.z = lerpf(rotation.z, 0.0, 6.0 * delta)
 
 	if social_bond_timer > 0.0:
 		social_bond_timer -= delta
@@ -97,21 +114,54 @@ func _physics_process(delta: float) -> void:
 		var to_p := nearest_player.global_position - global_position
 		to_p.y = 0.0
 		desired_vel = to_p.normalized() * (cruise_speed * 0.55) if to_p.length() > 3.2 else Vector3.ZERO
+	elif forage_site.is_finite():
+		var to_food := forage_site - global_position
+		to_food.y = 0.0
+		desired_vel = to_food.limit_length(1.0) * cruise_speed * 0.75
 	else:
 		state_timer -= delta
 		if state_timer <= 0.0:
 			_pick_new_wander()
 		desired_vel = _wander_dir * (cruise_speed * 0.75)
 
-	velocity.x = lerpf(velocity.x, desired_vel.x, 4.0 * delta)
-	velocity.z = lerpf(velocity.z, desired_vel.z, 4.0 * delta)
-	var ground_y := DevonianTidalShore.get_terrain_height(global_position.x, global_position.z)
-	var target_y := maxf(ground_y + 0.85, -0.3)
-	global_position.y = lerpf(global_position.y, target_y, 5.0 * delta)
-	move_and_slide()
+	retreat_seconds = maxf(0.0, retreat_seconds - delta)
+	if retreat_seconds > 0.0 and is_instance_valid(retreat_from):
+		var away := global_position - retreat_from.global_position
+		away.y = 0.0
+		desired_vel = (away.normalized() if away.length_squared() > 0.0001 else global_basis.z) * cruise_speed
+		state = AIState.AVOID_VENT
 
+	if stun_timer > 0.0:
+		state = AIState.STUNNED
+		desired_vel = Vector3.ZERO
+
+	launch_seconds = maxf(0.0, launch_seconds - delta)
+	var steering := 1.0 - exp(-delta * (0.7 if launch_seconds > 0.0 else 4.0))
+	velocity.x = lerpf(velocity.x, desired_vel.x, steering)
+	velocity.z = lerpf(velocity.z, desired_vel.z, steering)
+	var depth := _rig_visual.water_level_y - (global_position.y + _rig_visual._sample_spine_center(0.5).y)
+	_rig_visual.is_submerged = depth > -0.12
+	if _rig_visual.is_submerged:
+		velocity.y += (clampf((depth - 0.28) * 9.0, -8.0, 8.0) - velocity.y * 3.0) * delta
+	else:
+		velocity.y -= 9.81 * delta
+	move_and_slide()
 	if Vector2(velocity.x, velocity.z).length() > 0.25:
-		rotation.y = lerp_angle(rotation.y, atan2(velocity.x, velocity.z), 6.0 * delta)
+		rotation.y = lerp_angle(rotation.y, atan2(velocity.x, velocity.z), 1.0 - exp(-6.0 * delta))
+	_rig_visual.animate_motion(delta, get_real_velocity(), is_on_floor())
+
+
+func perceives(point: Vector3, radius: float, target: CollisionObject3D = null) -> bool:
+	if stun_timer > 0.0:
+		return false
+	var eye := global_position + Vector3.UP * 0.75
+	if eye.distance_squared_to(point) > radius * radius:
+		return false
+	var excluded: Array[RID] = [get_rid()]
+	if target:
+		excluded.append(target.get_rid())
+	var ray := PhysicsRayQueryParameters3D.create(eye, point, 1, excluded)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
 func _on_social_call_heard(actor_id: String, call_pos: Vector3, radius: float, _social_power: float) -> void:

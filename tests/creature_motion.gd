@@ -56,6 +56,7 @@ func _ready() -> void:
 		peak = maxf(peak, rig.position.y)
 	checks.assert_gt(peak, rig.water_level_y, "Geyser launches the creature above water")
 	checks.assert_true(rig.is_submerged, "Creature returns to swimming after launch")
+	await _turn_checks(rig, checks)
 	for failure in checks.failures:
 		printerr(failure)
 	print("=== MOTION SUMMARY: %d passed, %d failed ===" % [checks.passed, checks.failed])
@@ -65,3 +66,53 @@ func _ready() -> void:
 func _ticks(count: int) -> void:
 	for tick in range(count):
 		await get_tree().physics_frame
+
+func _turn_checks(rig: CreatureRig, checks: TestSuiteBase) -> void:
+	rig.set_physics_process(false)
+	rig.position = Vector3.ZERO
+	rig.rotation = Vector3.ZERO
+	rig.is_submerged = false
+	var cadences: Array[float] = []
+	for size in [0.6, 1.6]:
+		var dna := CreatureDNA.create_default()
+		for side in [-1, 1]:
+			dna.parts.append({"part_id": "limb", "surface_t": 0.42, "scale": size,
+				"side": side, "surface_angle": -0.6 if side == 1 else PI + 0.6})
+		rig.apply_dna(dna)
+		rig.gait_phase = 0.0
+		rig.previous_yaw = rig.global_rotation.y
+		rig.animate_motion(1.0 / 60.0, Vector3.BACK, true)
+		cadences.append(rig.gait_phase)
+		for direction in [-1, 1]:
+			var inside_ticks := 0
+			var outside_ticks := 0
+			var maximum_slide := 0.0
+			for tick in range(420):
+				rig.rotation.y += direction * 3.0 / 60.0
+				rig.animate_motion(1.0 / 60.0, Vector3.ZERO, true)
+				for part in rig.moving_parts:
+					if part.kind != "limb":
+						continue
+					var toe: Node3D = part.node.get_child(5)
+					if part.planted:
+						if part.side == direction:
+							inside_ticks += 1
+						else:
+							outside_ticks += 1
+						if part.get("old_anchor", Vector3.INF) == part.anchor:
+							maximum_slide = maxf(maximum_slide, toe.global_position.distance_to(part.old_toe))
+						part.old_anchor = part.anchor
+					else:
+						part.old_anchor = Vector3.INF
+					part.old_toe = toe.global_position
+			checks.assert_gt(float(inside_ticks - outside_ticks), 20.0, "Inside leg supports more of a turn at scale %s, direction %s" % [size, direction])
+			checks.assert_true(maximum_slide < 0.045, "Planted toe frame drift stays below 4.5 cm (measured %.3f)" % maximum_slide)
+	checks.assert_gt(cadences[0], cadences[1], "Short legs take quicker steps at the same travel speed")
+	rig.is_submerged = true
+	rig.animate_motion(1.0 / 60.0, Vector3.BACK, false)
+	var stroke_start := rig.water_stroke
+	for i in range(30):
+		rig.animate_motion(1.0 / 60.0, Vector3.BACK, false)
+	checks.assert_true(stroke_start < 0.1 and rig.water_stroke > 0.99, "Fin stroke ramps into swimming")
+	rig.animate_motion(1.0 / 60.0, Vector3.BACK, true)
+	checks.assert_true(rig.water_stroke > 0.8, "Fins finish their stroke across first ground contact")

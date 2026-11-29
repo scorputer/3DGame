@@ -102,6 +102,17 @@ func load_player_state(peer_key: String) -> Dictionary:
 	return _read_json("%s/%s/players/%s.json" % [WORLDS_ROOT, active_world_id, peer_key])
 
 
+func save_shore_animals(records: Dictionary) -> void:
+	if not active_world_id.is_empty():
+		_write_json("%s/%s/shore_animals.json" % [WORLDS_ROOT, active_world_id], records)
+
+
+func load_shore_animals() -> Dictionary:
+	if active_world_id.is_empty():
+		return {}
+	return _read_json("%s/%s/shore_animals.json" % [WORLDS_ROOT, active_world_id])
+
+
 func _write_json(path: String, data: Dictionary) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f:

@@ -44,3 +44,21 @@ select it and adjust Part Scale. Undo removes the last placement together with
 its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or
 skin retains the placement. The Lab holds the creature still for precise placement. In the world, legs alternate between planted and swinging phases, fins stroke in water, and skin-covered parts inherit the torso texture.
+
+
+### Shoreline encounter
+
+In Sanctuary, two foragers feed near the central vent. Its bubbles narrow and
+its rumble rises before an eruption. A stationary creature with planted legs
+can brace. Swimming or moving into the column catches the current. Skip the
+guide to experience the encounter through sound and motion.
+
+An individual must sense the warning and be launched to learn firsthand.
+Another can learn by seeing an experienced animal retreat and then seeing
+the same vent erupt. Rock geometry blocks sight. Save World preserves the
+individuals, their positions and their vent memories in this world.
+
+Run `tools/shoreline_replay.tscn` for a repeatable turn and water entry, or
+`tools/vent_replay.tscn` for a twenty-second observation of the shelf.
+The QA workflow records both clips and exercises the scene with sound muted,
+obstructed sight, bracing, launch, save/load, and different limb sizes.

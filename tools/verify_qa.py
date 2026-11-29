@@ -95,7 +95,13 @@ def main():
          "res://tests/creature_motion.tscn"],
         output, env, r"=== MOTION SUMMARY: [1-9]\d* passed, 0 failed ===",
     )
-    passed = units and startup and touch and motion
+    encounter = run(
+        "vent-encounter",
+        [GODOT, "--headless", "--fixed-fps", "60",
+         "res://tests/vent_encounter.tscn"],
+        output, env, r"=== VENT SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = units and startup and touch and motion and encounter
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
@@ -107,12 +113,16 @@ def main():
         ok = run(name, command, output, env,
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
-    clip = output / "shoreline.mp4"
     if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
-        recorded = run("shoreline-replay", [
-            sys.executable, "tools/record_shoreline.py", str(clip),
-        ], output, env)
-        passed = passed and recorded and clip.is_file() and clip.stat().st_size > 0
+        for replay in ("shoreline", "vent"):
+            clip = output / f"{replay}.mp4"
+            recorded = run(
+                f"{replay}-replay",
+                [sys.executable, "tools/record_shoreline.py", str(clip)],
+                output, env,
+                r"=== SHELF REPLAY: PASS ===" if replay == "vent" else None,
+            )
+            passed = passed and recorded and clip.is_file() and clip.stat().st_size > 0
     missing = missing_captures(output)
     for path in missing:
         print(f"Missing required capture: {path}", file=sys.stderr)

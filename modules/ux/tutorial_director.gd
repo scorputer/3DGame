@@ -117,6 +117,8 @@ func _on_fed(_actor_id: String, _ep: int, _pos: Vector3) -> void:
 
 
 func _on_geyser(_actor_id: String, _pos: Vector3, _imp: Vector3) -> void:
+	if active:
+		GameEventBus.world_toast.emit("Hydrothermal Slingshot! +35 ATP boost toward the shoreline!")
 	if active and _current_id() == "geyser":
 		_advance()
 

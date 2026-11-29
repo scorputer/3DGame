@@ -8,6 +8,11 @@ extends CharacterBody3D
 @export var sprint_multiplier: float = 1.65
 @export var water_level_y: float = 0.25
 @export var preview_mode: bool = false
+## AI owners provide physics and input. Their limbs use this same visual rig.
+var driven_by_agent := false
+var braced := false
+var previous_yaw := 0.0
+var water_stroke := 0.0
 
 const TouchNavigation := preload("res://scripts/core/touch_navigation.gd")
 var touch_navigation: TouchNavigation
@@ -15,6 +20,7 @@ var touch_navigation: TouchNavigation
 var moving_parts: Array[Dictionary] = []
 var belly_clearance := 0.0
 var has_legs := false
+var stride_scale := 1.0
 var gait_phase := 0.0
 var remote_previous := Vector3.ZERO
 
@@ -32,20 +38,21 @@ var is_submerged: bool = true
 
 
 func _enter_tree() -> void:
-	if not preview_mode and name.is_valid_int():
+	if not preview_mode and not driven_by_agent and name.is_valid_int():
 		set_multiplayer_authority(int(name))
 
 
 func _ready() -> void:
-	if not preview_mode:
+	if not preview_mode and not driven_by_agent:
 		add_to_group("player_creatures")
 	if active_dna == null:
 		active_dna = DNAStorage.active_player_dna if DNAStorage.active_player_dna else CreatureDNA.create_default()
 	apply_dna(active_dna)
 	remote_previous = global_position
+	previous_yaw = global_rotation.y
 	if camera:
-		camera.current = (not preview_mode) and is_multiplayer_authority()
-		if not preview_mode and is_multiplayer_authority():
+		camera.current = (not preview_mode and not driven_by_agent) and is_multiplayer_authority()
+		if not preview_mode and not driven_by_agent and is_multiplayer_authority():
 			touch_navigation = TouchNavigation.new()
 			touch_navigation.walking = true
 			camera.add_child(touch_navigation)
@@ -59,7 +66,14 @@ func apply_dna(dna: CreatureDNA) -> void:
 	_build_organic_torso_mesh()
 	_apply_skin_shader()
 	_rebuild_skeleton_and_parts()
-	has_legs = moving_parts.any(func(part: Dictionary) -> bool: return part.kind == "limb")
+	var legs := moving_parts.filter(func(part: Dictionary) -> bool: return part.kind == "limb")
+	has_legs = not legs.is_empty()
+	stride_scale = 1.0
+	if has_legs:
+		var total := 0.0
+		for leg in legs:
+			total += sqrt((leg.node as Node3D).scale.y)
+		stride_scale = total / legs.size()
 	belly_clearance = INF
 	for ring in range(33):
 		belly_clearance = minf(belly_clearance, surface_point(ring / 32.0, -PI * 0.5).y)
@@ -655,7 +669,7 @@ func find_nearest_spine_bone(local_pos: Vector3) -> int:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if preview_mode or not is_multiplayer_authority():
+	if preview_mode or driven_by_agent or not is_multiplayer_authority():
 		return
 	if event.is_action_pressed("social_call"):
 		var social_pwr: float = float(derived_stats.get("social", 10.0))
@@ -668,14 +682,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if preview_mode:
+	if preview_mode or driven_by_agent:
 		return
 	var body_depth := water_level_y - (global_position.y + _sample_spine_center(0.5).y)
 	is_submerged = body_depth > -0.12
 	if not is_multiplayer_authority():
 		var measured := (global_position - remote_previous) / maxf(delta, 0.001)
 		remote_previous = global_position
-		_animate_motion(delta, measured, not is_submerged and absf(measured.y) < 1.2)
+		animate_motion(delta, measured, not is_submerged and absf(measured.y) < 1.2)
 		return
 
 	_step_ecology_physiology(delta)
@@ -688,6 +702,7 @@ func _physics_process(delta: float) -> void:
 	if touch_navigation and touch_navigation.movement.length_squared() > 0.0:
 		var stick := touch_navigation.movement
 		dir = Vector3(stick.x, 0.0, stick.y)
+	braced = has_legs and is_on_floor() and dir.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 0.15
 	var sprinting := Input.is_action_pressed("sprint") and atp_stamina > 5.0
 	var env_mult: float = derived_stats.get("water_speed_mult", 1.0) if is_submerged else derived_stats.get("land_speed_mult", 0.7)
 	var thrust_bonus: float = float(derived_stats.get("thrust", 20.0)) * 0.08
@@ -714,16 +729,19 @@ func _physics_process(delta: float) -> void:
 		var target_yaw := atan2(dir.x, dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 8.0 * delta)
 
-	_animate_motion(delta, get_real_velocity(), is_on_floor())
+	animate_motion(delta, get_real_velocity(), is_on_floor())
 
 	GameEventBus.vitals_updated.emit(name, integrity_hp, hydration, atp_stamina, evolution_points)
 
 
-func _animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
+func animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
 	var speed := Vector2(motion.x, motion.z).length()
-	var effort := clampf(speed / 3.0, 0.0, 1.0)
+	var turn_rate := clampf(angle_difference(previous_yaw, global_rotation.y) / delta, -8.0, 8.0)
+	previous_yaw = global_rotation.y
+	var effort := clampf((speed + absf(turn_rate) * 0.35) / 3.0, 0.0, 1.0)
 	var swimming := is_submerged and not grounded
-	gait_phase = fmod(gait_phase + delta * (2.4 if swimming else 0.0) + delta * minf(speed * 7.0, 24.0), TAU)
+	water_stroke = move_toward(water_stroke, 1.0 if swimming else 0.0, delta * 3.5)
+	gait_phase = fmod(gait_phase + delta * (2.4 if swimming else 0.0) + delta * minf(speed * 7.0 / stride_scale + absf(turn_rate) * 6.0, 26.0), TAU)
 	# The skeleton is a common visual parent for both legacy and surface-mounted parts.
 	var response := 1.0 - exp(-12.0 * delta)
 	var sway := sin(gait_phase) * effort
@@ -731,39 +749,61 @@ func _animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
 	skeleton.rotation.y = lerpf(skeleton.rotation.y, 0.09 * sway if swimming else 0.0, response)
 	var body_y := 0.0
 	if grounded:
-		body_y = -0.035 * absf(sway) if has_legs else -belly_clearance + 0.018
+		body_y = -0.065 - 0.035 * absf(sway) if has_legs else -belly_clearance + 0.018
+	if braced:
+		body_y -= 0.035
 	skeleton.position.y = lerpf(skeleton.position.y, body_y, response)
 	for part in moving_parts:
 		var node: Node3D = part.node
 		var phase: float = gait_phase + part.offset
 		var rest: Vector3 = part.rotation
 		if part.kind == "fin":
-			var stroke := (0.12 + 0.40 * effort) if swimming else 0.05 * effort
+			var stroke := lerpf(0.05 * effort, 0.12 + 0.40 * effort, water_stroke)
 			node.rotation.z = rest.z + sin(phase) * stroke * float(part.side)
 			continue
 		var foot: Vector3 = part.foot
-		if grounded:
+		# Probe individual toes in shallow water so one limb may gain purchase
+		# before the belly collider settles or the last fin stroke finishes.
+		if grounded or (is_submerged and absf(motion.y) < 1.5):
 			var neutral := node.to_global(foot)
-			var travel := Vector3(motion.x, 0.0, motion.z)
+			var lever := neutral - global_position
+			var travel := Vector3(motion.x, 0.0, motion.z) + Vector3.UP.cross(lever) * turn_rate
 			# Swing forward during the recovery half. Keep the planted toe in world space.
-			var reach := minf(0.34, travel.length() * 0.11)
+			var leg_reach := node.global_basis.y.length() * (part.knee as Vector3).length()
+			var reach := minf(leg_reach * 0.85, travel.length() * 0.11)
 			var goal := neutral + travel.normalized() * cos(phase) * reach
 			var query := PhysicsRayQueryParameters3D.create(goal + Vector3.UP * 0.65,
-					goal + Vector3.DOWN * 1.2, 1, [get_rid()])
+					goal + Vector3.DOWN * 1.2, 1, [get_parent().get_rid() if driven_by_agent else get_rid()])
 			var hit := get_world_3d().direct_space_state.intersect_ray(query)
+			if not grounded and (hit.is_empty() or absf(neutral.y - hit.position.y) > 0.10):
+				part.planted = false
+				foot.y += 0.12 + 0.09 * sin(phase) * effort
+				foot.z += 0.18 * cos(phase) * effort
+				_pose_leg(node, part, foot)
+				continue
 			if not hit.is_empty():
 				goal.y = hit.position.y + 0.032 * node.global_basis.y.length()
-			var stance := sin(phase) >= 0.0 or effort < 0.02
-			if stance and not part.planted:
-				part.anchor = goal
-			part.planted = stance
-			if stance:
+			var inside := clampf(turn_rate * float(part.side) * 0.09, -0.30, 0.30)
+			var stance := not hit.is_empty() and (sin(phase) >= -inside or effort < 0.02)
+			# Release a toe once its limb runs out of reach. Retain the world
+			# anchor until liftoff, then recover continuously from that pose.
+			if not stance or effort < 0.02:
+				part.released = false
+			if part.planted and neutral.distance_to(part.anchor) > maxf(0.30, leg_reach * 1.35):
+				part.released = true
+			var plant_now: bool = stance and not part.get("released", false)
+			if plant_now and not part.planted:
+				# Touch down at the actual toe's horizontal location. A distant
+				# target would snap the limb on the transition to stance.
+				var current: Vector3 = node.get_child(5).global_position
+				part.anchor = Vector3(current.x, goal.y, current.z)
+			part.planted = plant_now
+			if plant_now:
 				goal = part.anchor
-				if goal.distance_to(neutral) > 0.55:
-					part.anchor = neutral
-					part.anchor.y = goal.y
 			else:
-				goal.y += -sin(phase) * 0.16 * effort
+				goal.y += maxf(0.0, -sin(phase)) * 0.16 * effort
+				var current: Vector3 = node.get_child(5).global_position
+				goal = current.lerp(goal, 1.0 - exp(-26.0 * delta))
 			foot = node.to_local(goal)
 		else:
 			part.planted = false
