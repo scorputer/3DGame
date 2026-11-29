@@ -58,6 +58,7 @@ func _ready() -> void:
 
 
 func run() -> void:
+	WorldSaveManager.active_ruleset = null
 	var lab := CREATOR.instantiate()
 	add_child(lab)
 	await ticks(2)
@@ -79,6 +80,7 @@ func run() -> void:
 	if lab.palette.category != "Senses":
 		get_tree().quit(1)
 		return
+	check(is_equal_approx(lab._metabolic_multiplier(), lab.PREVIEW_RULES.metabolic_drain_mult), "Fresh Lab uses the preview world's sprint costs")
 	var eye_button: Button = lab.palette.buttons["eye"]
 	var source := eye_button.get_global_rect().get_center()
 	var fov_before_edge := cam.fov
@@ -127,10 +129,9 @@ func run() -> void:
 			lab.place_surface(kind, point_on_side)
 			var stats: Dictionary = lab.working_dna.compute_derived_stats()
 			check(stats.ep_cost - start_stats.ep_cost == 2 * definition.cost and is_equal_approx(stats.sprint_atp - start_stats.sprint_atp, 2.0 * definition.sprint_atp), "Pair matches both catalog costs for " + kind)
-			var pair := lab.working_dna.parts.slice(-2) as Array
-			var left: Vector3 = lab.rig.surface_point(pair[0].surface_t, pair[0].surface_angle)
-			var right: Vector3 = lab.rig.surface_point(pair[1].surface_t, pair[1].surface_angle)
-			check(left.reflect(Vector3.RIGHT).is_equal_approx(-right), "Opposite sockets for " + kind)
+			var left: Vector3 = lab.rig.skeleton.get_node("PartAttach_%d_%s" % [before, kind]).get_child(0).position
+			var right: Vector3 = lab.rig.skeleton.get_node("PartAttach_%d_%s" % [before + 1, kind]).get_child(0).position
+			check(Vector3(-left.x, left.y, left.z).is_equal_approx(right), "Opposite sockets for " + kind)
 			lab._on_undo_part_pressed()
 			lab.place_surface(kind, lab.rig.surface_point(0.5, PI / 2))
 			check(lab.working_dna.parts.size() == before + 1, "Centerline places one " + kind)

@@ -3,6 +3,8 @@ extends Node3D
 ## Edits CreatureDNA live, places mirrored parts on the torso surface,
 ## displays deterministic trade-off telemetry, and exports .luca.json, Base64, and PNG Cards.
 
+const PREVIEW_RULES := preload("res://resources/ecology/sanctuary_diversity.tres")
+
 @onready var turntable: Node3D = $StudioStage/Turntable
 @onready var rig: CreatureRig = $StudioStage/Turntable/CreatureRig
 @onready var species_input: LineEdit = $CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox/SpeciesNameInput
@@ -96,6 +98,32 @@ func _ready() -> void:
 	panel.add_child(scroll)
 	right.reparent(scroll)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sharing := Button.new()
+	sharing.text = "DNA files & sharing"
+	sharing.toggle_mode = true
+	sharing.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	right.add_child(sharing)
+	right.move_child(sharing, right.get_node("ExportJsonBtn").get_index())
+	for node_name in ["ExportJsonBtn", "ExportPngBtn", "DnaCodeInput", "CodeRow"]:
+		var control := right.get_node(node_name) as Control
+		control.hide()
+		sharing.toggled.connect(control.set_visible)
+	var size_inspector := func():
+		var available := get_viewport().get_visible_rect().size.y - 76.0
+		panel.offset_bottom = panel.offset_top + minf(available, right.get_combined_minimum_size().y + 24)
+	panel.anchor_bottom = 0.0
+	right.minimum_size_changed.connect(size_inspector)
+	get_viewport().size_changed.connect(size_inspector)
+	size_inspector.call_deferred()
+	for rail in [panel, parts_container.get_parent().get_parent().get_parent()]:
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = Color("#11242deb")
+		frame.set_corner_radius_all(8)
+		frame.content_margin_left = 10
+		frame.content_margin_right = 10
+		frame.content_margin_top = 8
+		frame.content_margin_bottom = 8
+		rail.add_theme_stylebox_override("panel", frame)
 	symmetry_check.toggled.connect(func(_on: bool): _refresh_part_card())
 
 	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -230,7 +258,7 @@ func _on_spawn_world_pressed() -> void:
 	DNAStorage.active_player_dna = working_dna.duplicate(true)
 	DNAStorage.save_dna_json(DNAStorage.active_player_dna)
 	if WorldSaveManager.active_world_id.is_empty():
-		WorldSaveManager.create_world("Lab_Preview_World", "res://resources/ecology/sanctuary_diversity.tres")
+		WorldSaveManager.create_world("Lab_Preview_World", PREVIEW_RULES.resource_path)
 	get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
 
 
@@ -266,7 +294,9 @@ func _build_advanced_sculpt_controls() -> void:
 	var left_vbox := get_node_or_null("CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox") as VBoxContainer
 	if left_vbox == null:
 		return
-	left_vbox.custom_minimum_size.x = 256.0
+	left_vbox.custom_minimum_size.x = 240.0
+	var scroll := left_vbox.get_parent() as ScrollContainer
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var zoom_label := Label.new()
 	zoom_label.text = "Camera zoom"
 	left_vbox.add_child(zoom_label)
@@ -283,7 +313,8 @@ func _build_advanced_sculpt_controls() -> void:
 	if symmetry_check:
 		symmetry_check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var j_lbl := Label.new()
-	j_lbl.text = "Selected Joint Radius (or Mouse Wheel):"
+	j_lbl.text = "Joint radius"
+	j_lbl.tooltip_text = "Adjust the selected joint here or with the mouse wheel."
 	left_vbox.add_child(j_lbl)
 
 	_joint_radius_slider = HSlider.new()
@@ -325,6 +356,18 @@ func _build_advanced_sculpt_controls() -> void:
 	_part_color_picker.custom_minimum_size = Vector2(64, 28)
 	c_row.add_child(_part_color_picker)
 	left_vbox.add_child(c_row)
+	var sculpt := Button.new()
+	sculpt.text = "Body & skin controls"
+	sculpt.toggle_mode = true
+	sculpt.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	left_vbox.add_child(sculpt)
+	left_vbox.move_child(sculpt, left_vbox.get_node("SkinLabel").get_index())
+	for control in left_vbox.get_children():
+		if control.get_index() > sculpt.get_index() and control.name != "UndoPartBtn":
+			control.hide()
+			sculpt.toggled.connect(control.set_visible)
+	# Focus the skin selector programmatically only after revealing its group.
+	sculpt.name = "BodyControls"
 
 
 func _ensure_segment_radii_sized() -> void:
@@ -540,12 +583,17 @@ func _resize_selected(value: float) -> void:
 	_apply_and_refresh("Part scale %.2fx" % value)
 
 
+func _next_placement_id() -> int:
+	var group := 1
+	for existing in working_dna.parts:
+		group = maxi(group, int(existing.get("placement", 0)) + 1)
+	return group
+
+
 func place_surface(kind: String, point: Vector3) -> void:
 	var uv := rig.surface_coordinates(point)
 	if _editing < 0:
-		var group := 1
-		for existing in working_dna.parts:
-			group = maxi(group, int(existing.get("placement", 0)) + 1)
+		var group := _next_placement_id()
 		_selection.clear()
 		var count := 2 if symmetry_check.button_pressed and absf(cos(uv.y)) > 0.015 else 1
 		for i in range(count):
@@ -553,9 +601,7 @@ func place_surface(kind: String, point: Vector3) -> void:
 			working_dna.parts.append({"part_id": kind, "placement": group,
 				"scale": _part_scale_slider.value, "color_hex": _part_tint})
 	if _editing >= 0 and _selection.size() == 2 and not working_dna.parts[_editing].has("surface_t"):
-		var group := 1
-		for existing in working_dna.parts:
-			group = maxi(group, int(existing.get("placement", 0)) + 1)
+		var group := _next_placement_id()
 		for index in _selection:
 			working_dna.parts[index].placement = group
 	for i in range(_selection.size()):
@@ -565,6 +611,7 @@ func place_surface(kind: String, point: Vector3) -> void:
 		part.side = 1 if cos(part.surface_angle) >= 0.0 else -1
 	_tap_kind = ""
 	var result := "Linked pair" if _selection.size() == 2 else "Single part"
+	_inspecting_placement = true
 	_apply_and_refresh("%s · %s" % [CreatureDNA.PART_CATALOG[kind].name, result])
 
 func _inspect_option(kind: String) -> void:
@@ -605,4 +652,4 @@ func _refresh_part_card() -> void:
 
 func _metabolic_multiplier() -> float:
 	var rules := WorldSaveManager.active_ruleset
-	return rules.metabolic_drain_mult if rules else 1.0
+	return rules.metabolic_drain_mult if rules else PREVIEW_RULES.metabolic_drain_mult

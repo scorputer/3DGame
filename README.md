@@ -38,8 +38,12 @@ Godot input, checks the active camera's projection and measures the spawned
 player's movement. Run it alone after importing the project with
 `godot --headless --fixed-fps 60 res://tests/mobile_touch.tscn`.
 
-In the creator, drag a part from the palette onto the torso. Symmetry adds its
-partner across the body. Drag a placed part by its base to reposition it, or
+In the creator, select a pictured category, then a part. Drag it to the torso
+or tap the tile and then an open spot. The inspector shows per-part EP cost,
+added ATP per second of sprinting under the world's rules, and biomechanical
+modifiers. Mirror new placements applies to all six options. It creates two
+linked parts off-center or one on the midline. Existing pairs stay linked when
+the toggle changes. Drag a placed part by its base to reposition it, or
 select it and adjust Part Scale. Undo removes the last placement together with
 its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or

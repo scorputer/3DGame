@@ -24,9 +24,10 @@ func setup(rig: CreatureRig) -> void:
 		portraits[kind] = _portrait(rig, kind)
 	heading.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	heading.flat = true
+	heading.add_theme_color_override("font_disabled_color", Color("#c5e3df"))
 	heading.pressed.connect(show_categories)
 	add_child(heading)
-	grid.columns = 3
+	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 6)
 	add_child(grid)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -52,8 +53,10 @@ func _portrait(rig: CreatureRig, kind: String) -> Texture2D:
 	var camera := Camera3D.new()
 	viewport.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = bounds.size.length() * 1.04
-	camera.position = bounds.get_center() + Vector3(1.1, 0.8, 1.5)
+	camera.size = bounds.size.length() * 0.92
+	# The fin is a thin membrane. Look down onto its swept surface.
+	var direction := Vector3(0.45, 1.9, 0.4) if kind == "fin" else Vector3(1.1, 0.8, 1.5)
+	camera.position = bounds.get_center() + direction
 	camera.look_at(bounds.get_center())
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -110,7 +113,7 @@ func choose(kind: String) -> void:
 
 func _tile(key: String, caption: String, kinds: Array) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(80, 80)
+	button.custom_minimum_size = Vector2(116, 116)
 	button.accessibility_name = caption
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var style := StyleBoxFlat.new()
@@ -130,18 +133,18 @@ func _tile(key: String, caption: String, kinds: Array) -> Button:
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if kinds.size() == 1:
-			picture.position = Vector2(7, 1)
-			picture.size = Vector2(66, 58)
+			picture.position = Vector2(4, 3)
+			picture.size = Vector2(108, 85)
 		else:
-			picture.position = Vector2(2 + 29 * i, 3 + 11 * i)
-			picture.size = Vector2(48, 43)
+			picture.position = Vector2(1 + 43 * i, 2 + 17 * i)
+			picture.size = Vector2(70, 64)
 		button.add_child(picture)
 	var label := Label.new()
 	label.text = caption
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.position = Vector2(0, 57)
-	label.size = Vector2(80, 20)
-	label.add_theme_font_size_override("font_size", 13)
+	label.position = Vector2(0, 88)
+	label.size = Vector2(116, 23)
+	label.add_theme_font_size_override("font_size", 15)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(label)
 	return button

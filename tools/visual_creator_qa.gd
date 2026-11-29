@@ -53,6 +53,8 @@ func _press_key(key: Key) -> void:
 func _choose_chitin() -> void:
 	# Exercise the same focused button and menu keyboard events as a player.
 	var option := _lab.skin_option as OptionButton
+	_lab.skin_option.get_parent().get_node("BodyControls").button_pressed = true
+	await get_tree().process_frame
 	option.grab_focus()
 	_press_key(KEY_ENTER)
 	await get_tree().process_frame
@@ -111,6 +113,13 @@ func _run_visual_controls_suite() -> void:
 		get_tree().quit(1)
 		return
 
+	for kind in _lab.palette.portraits:
+		var portrait: Image = _lab.palette.portraits[kind].get_image()
+		if portrait == null or portrait.get_used_rect().get_area() < 250:
+			_failed += 1
+			printerr("[VisualQA FAIL] Empty portrait for ", kind)
+		else:
+			_passed += 1
 	_save(get_viewport().get_texture().get_image(), "palette_categories.png")
 	_lab.palette.open_category("Movement")
 	await _wait_frames(4)
