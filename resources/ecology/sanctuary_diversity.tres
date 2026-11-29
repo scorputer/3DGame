@@ -4,15 +4,7 @@
 
 [resource]
 script = ExtResource("1_eco")
-preset_id = "sanctuary_diversity"
-display_name = "Sanctuary (Competition-Free Diversity)"
-mode = 2
-description = "Abundant ambient energy, zero lethal starvation or griefing, letting wild 'what if' body plans flourish together."
-nutrient_abundance = 2.5
-metabolic_drain_mult = 0.2
-desiccation_rate_mult = 0.0
+biome_name = "Devonian Sanctuary Shoreline"
+desiccation_rate_mult = 0.75
+metabolic_drain_mult = 0.85
 lethal_starvation = false
-allow_predatory_extraction = false
-allow_cooperative_symbiosis = true
-speciation_ep_bonus_mult = 2.2
-zero_punishment_sandbox = true

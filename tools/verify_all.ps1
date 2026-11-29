@@ -14,10 +14,10 @@ Write-Host "=== [3/4] Headless Unit, Regression & Limits Smoke Tests ===" -Foreg
 & $Godot --headless --path . res://tests/run_tests.tscn
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-Write-Host "=== [4/4] GPU Visual Controls & Variety Matrix QA ===" -ForegroundColor Cyan
+Write-Host "=== [4/4] GPU Visual Controls, 3D Geometry & Variety Matrix QA ===" -ForegroundColor Cyan
 & $Godot --path . res://tools/visual_creator_qa.tscn
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-$ShotDir = Join-Path $env:APPDATA "Godot\app_userdata\LUCA: Genesis to Cosmos\qa_screenshots\creator_matrix"
+$ShotDir = Join-Path (Get-Location) "qa_screenshots\creator_matrix"
 Write-Host "=== ALL GATES PASSED ===" -ForegroundColor Green
-Write-Host "Rendered screenshots saved to: $ShotDir"
+Write-Host "Rendered screenshots saved directly to repo: $ShotDir"

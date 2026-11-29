@@ -1,9 +1,9 @@
 [gd_scene load_steps=3 format=3]
 
-[ext_resource type="Script" path="res://tools/visual_creator_qa.gd" id="1_vcqa"]
+[ext_resource type="Script" path="res://tools/visual_creator_qa.gd" id="1_qa"]
 [ext_resource type="PackedScene" path="res://scenes/creator/creature_sculpting_lab.tscn" id="2_lab"]
 
 [node name="VisualCreatorQA" type="Node"]
-script = ExtResource("1_vcqa")
+script = ExtResource("1_qa")
 
 [node name="CreatureSculptingLab" parent="." instance=ExtResource("2_lab")]

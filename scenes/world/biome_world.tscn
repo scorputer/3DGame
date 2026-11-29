@@ -1,32 +1,51 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/biome_world.gd" id="1_world"]
-[ext_resource type="Script" path="res://modules/biomes/devonian_tidal_shore.gd" id="2_shore"]
-[ext_resource type="Script" path="res://modules/audio/bio_acoustic_synth.gd" id="3_audio"]
-[ext_resource type="Script" path="res://modules/ux/diegetic_hud.gd" id="4_hud"]
-[ext_resource type="Script" path="res://modules/ux/tutorial_director.gd" id="5_tut"]
+[ext_resource type="PackedScene" path="res://scenes/creature/creature_rig.tscn" id="2_rig"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
-sky_top_color = Color(0.05, 0.19, 0.34, 1)
-sky_horizon_color = Color(0.26, 0.52, 0.66, 1)
-sun_angle_max = 28.0
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_world"]
+sky_top_color = Color(0.24, 0.52, 0.78, 1)
+sky_horizon_color = Color(0.62, 0.76, 0.85, 1)
+ground_bottom_color = Color(0.14, 0.24, 0.28, 1)
 
-[sub_resource type="Sky" id="Sky_env"]
-sky_material = SubResource("ProceduralSkyMaterial_sky")
+[sub_resource type="Sky" id="Sky_world"]
+sky_material = SubResource("ProceduralSkyMaterial_world")
 
 [sub_resource type="Environment" id="Environment_world"]
 background_mode = 2
-sky = SubResource("Sky_env")
-tonemap_mode = 3
-ssao_enabled = true
-ssao_radius = 1.4
-ssao_intensity = 1.8
-glow_enabled = true
-glow_intensity = 0.75
-glow_bloom = 0.2
+sky = SubResource("Sky_world")
+ambient_light_source = 3
+ambient_light_energy = 0.85
 fog_enabled = true
-fog_light_color = Color(0.11, 0.3, 0.44, 1)
-fog_density = 0.011
+fog_light_color = Color(0.55, 0.72, 0.8, 1)
+fog_density = 0.006
+
+[sub_resource type="BoxMesh" id="BoxMesh_sea"]
+size = Vector3(40, 1, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sea"]
+size = Vector3(40, 1, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ramp"]
+size = Vector3(40, 1, 12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ramp"]
+size = Vector3(40, 1, 12)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_water"]
+size = Vector2(60, 40)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_water"]
+transparency = 1
+albedo_color = Color(0.08, 0.44, 0.56, 0.52)
+roughness = 0.12
+metallic = 0.15
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_ns"]
+size = Vector3(42, 12, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_ew"]
+size = Vector3(1, 12, 58)
 
 [node name="BiomeWorld" type="Node3D"]
 script = ExtResource("1_world")
@@ -34,105 +53,96 @@ script = ExtResource("1_world")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_world")
 
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 16, 0)
-light_energy = 1.35
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 10, 18, 10)
+light_energy = 1.7
 shadow_enabled = true
 
-[node name="DevonianTidalShore" type="Node3D" parent="."]
-script = ExtResource("2_shore")
+[node name="Terrain" type="Node3D" parent="."]
 
-[node name="TutorialDirector" type="Node3D" parent="."]
-script = ExtResource("5_tut")
+[node name="Seafloor" type="StaticBody3D" parent="Terrain"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.0, 6)
 
-[node name="BioAcousticSynth" type="Node" parent="."]
-script = ExtResource("3_audio")
+[node name="Mesh" type="MeshInstance3D" parent="Terrain/Seafloor"]
+mesh = SubResource("BoxMesh_sea")
 
-[node name="WorldEntities" type="Node3D" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Terrain/Seafloor"]
+shape = SubResource("BoxShape3D_sea")
 
-[node name="Players" type="Node3D" parent="."]
+[node name="ShoreRamp" type="StaticBody3D" parent="Terrain"]
+transform = Transform3D(1, 0, 0, 0, 0.965926, -0.258819, 0, 0.258819, 0.965926, 0, 0.36, -10.5)
 
-[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="."]
-_spawnable_scenes = PackedStringArray("res://scenes/creature/creature_rig.tscn")
-spawn_path = NodePath("../Players")
+[node name="Mesh" type="MeshInstance3D" parent="Terrain/ShoreRamp"]
+mesh = SubResource("BoxMesh_ramp")
 
-[node name="CanvasLayer" type="CanvasLayer" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Terrain/ShoreRamp"]
+shape = SubResource("BoxShape3D_ramp")
 
-[node name="HudPanel" type="HBoxContainer" parent="CanvasLayer"]
-offset_left = 16.0
-offset_top = 12.0
-offset_right = 1240.0
-offset_bottom = 48.0
-theme_override_constants/separation = 12
+[node name="LandPlateau" type="StaticBody3D" parent="Terrain"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, -27)
 
-[node name="StatusLabel" type="Label" parent="CanvasLayer/HudPanel"]
-layout_mode = 2
-text = "World: Initializing..."
+[node name="Mesh" type="MeshInstance3D" parent="Terrain/LandPlateau"]
+mesh = SubResource("BoxMesh_sea")
 
-[node name="LabButton" type="Button" parent="CanvasLayer/HudPanel"]
-layout_mode = 2
-text = "3D Creature Lab"
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Terrain/LandPlateau"]
+shape = SubResource("BoxShape3D_sea")
 
-[node name="SaveButton" type="Button" parent="CanvasLayer/HudPanel"]
-layout_mode = 2
-text = "Save World"
+[node name="WaterPlane" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 2)
+mesh = SubResource("PlaneMesh_water")
+surface_material_override/0 = SubResource("StandardMaterial3D_water")
 
-[node name="DiegeticHUD" type="Control" parent="CanvasLayer"]
-layout_mode = 3
-anchors_preset = 15
+[node name="PlayerCreature" parent="." instance=ExtResource("2_rig")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 2)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="TopBar" type="HBoxContainer" parent="HUD"]
+anchors_preset = 10
 anchor_right = 1.0
-anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 10.0
+offset_right = -12.0
+offset_bottom = 42.0
 grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("4_hud")
 
-[node name="TopBar" type="VBoxContainer" parent="CanvasLayer/DiegeticHUD"]
-offset_left = 16.0
-offset_top = 56.0
-offset_right = 920.0
-offset_bottom = 132.0
-
-[node name="QuestPanel" type="PanelContainer" parent="CanvasLayer/DiegeticHUD/TopBar"]
+[node name="BackToLabBtn" type="Button" parent="HUD/TopBar"]
 layout_mode = 2
+text = "Back to Sculpting Lab"
 
-[node name="QuestHBox" type="HBoxContainer" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="QuestLabel" type="Label" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel/QuestHBox"]
+[node name="VitalsLabel" type="Label" parent="HUD/TopBar"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Initializing adaptive guide..."
+text = "Devonian Shoreline Ready"
 
-[node name="GuideButton" type="Button" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel/QuestHBox"]
-layout_mode = 2
-text = "? Guide"
-
-[node name="SkipButton" type="Button" parent="CanvasLayer/DiegeticHUD/TopBar/QuestPanel/QuestHBox"]
-layout_mode = 2
-text = "Skip"
-
-[node name="VitalsPanel" type="PanelContainer" parent="CanvasLayer/DiegeticHUD/TopBar"]
-layout_mode = 2
-
-[node name="VitalsLabel" type="Label" parent="CanvasLayer/DiegeticHUD/TopBar/VitalsPanel"]
-layout_mode = 2
-text = "HP: 100% | Hydration: 100% | ATP: 100% | EP: 50"
-
-[node name="BottomBar" type="PanelContainer" parent="CanvasLayer/DiegeticHUD"]
-layout_mode = 1
+[node name="ToastLabel" type="Label" parent="HUD"]
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -48.0
-offset_right = -16.0
-offset_bottom = -12.0
+offset_left = 12.0
+offset_top = -36.0
+offset_right = -12.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
 
-[node name="ToastLabel" type="Label" parent="CanvasLayer/DiegeticHUD/BottomBar"]
-layout_mode = 2
-text = "WASD: Move | Space: Sprint | C: Social Call | F: Bio-Flash"
+[connection signal="pressed" from="HUD/TopBar/BackToLabBtn" to="." method="_on_back_to_lab_pressed"]
+
+[node name="WorldBounds" type="StaticBody3D" parent="Terrain"]
+
+[node name="WallNorth" type="CollisionShape3D" parent="Terrain/WorldBounds"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -39.5)
+shape = SubResource("BoxShape3D_wall_ns")
+
+[node name="WallSouth" type="CollisionShape3D" parent="Terrain/WorldBounds"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 18.5)
+shape = SubResource("BoxShape3D_wall_ns")
+
+[node name="WallWest" type="CollisionShape3D" parent="Terrain/WorldBounds"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.5, 4, -10.5)
+shape = SubResource("BoxShape3D_wall_ew")
+
+[node name="WallEast" type="CollisionShape3D" parent="Terrain/WorldBounds"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.5, 4, -10.5)
+shape = SubResource("BoxShape3D_wall_ew")

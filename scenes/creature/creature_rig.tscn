@@ -1,52 +1,29 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/creature/creature_rig.gd" id="1_rig"]
-[ext_resource type="Script" path="res://scripts/creature/procedural_gait_modifier.gd" id="2_mod"]
-[ext_resource type="Shader" path="res://shaders/organic_skin_pbr.gdshader" id="3_shd"]
+[ext_resource type="Script" path="res://scripts/creature/procedural_gait_modifier.gd" id="2_gait"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
-radius = 0.45
-height = 1.8
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_skin"]
-render_priority = 0
-shader = ExtResource("3_shd")
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_torso"]
-material = SubResource("ShaderMaterial_skin")
 radius = 0.42
-height = 1.75
-
-[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_sync"]
-properties/0/path = NodePath(".:position")
-properties/0/spawn = true
-properties/0/replication_mode = 1
-properties/1/path = NodePath(".:rotation")
-properties/1/spawn = true
-properties/1/replication_mode = 1
+height = 1.45
 
 [node name="CreatureRig" type="CharacterBody3D"]
 script = ExtResource("1_rig")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0.45, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.72, 0)
 shape = SubResource("CapsuleShape3D_body")
 
 [node name="Skeleton3D" type="Skeleton3D" parent="."]
 
 [node name="ProceduralGaitModifier" type="SkeletonModifier3D" parent="Skeleton3D"]
-script = ExtResource("2_mod")
+script = ExtResource("2_gait")
 
 [node name="TorsoMesh" type="MeshInstance3D" parent="Skeleton3D"]
-transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0.45, 0)
-mesh = SubResource("CapsuleMesh_torso")
 
 [node name="SpringArm3D" type="SpringArm3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 1.4, 0)
-spring_length = 6.5
+transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 1.45, 0)
+spring_length = 4.2
 
 [node name="Camera3D" type="Camera3D" parent="SpringArm3D"]
-fov = 60.0
-
-[node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
-replication_config = SubResource("SceneReplicationConfig_sync")
+current = true

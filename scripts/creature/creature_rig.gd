@@ -16,6 +16,13 @@ var hydration: float = 100.0
 var atp_stamina: float = 100.0
 var evolution_points: int = 50
 var is_submerged: bool = true
+var _gait_phase: float = 0.0
+var _gait_blend_land: float = 0.0
+var _animated_parts: Array[Dictionary] = []
+var _touch_move_index: int = -1
+var _touch_origin: Vector2 = Vector2.ZERO
+var _touch_move_vec: Vector2 = Vector2.ZERO
+var _touch_sprint: bool = false
 
 @onready var skeleton: Skeleton3D = $Skeleton3D
 @onready var gait_modifier: ProceduralGaitModifier = $Skeleton3D/ProceduralGaitModifier
@@ -98,9 +105,26 @@ func _build_organic_torso_mesh() -> void:
 			ring_pts.append(center + Vector3(cx, cy, 0.0))
 		grid.append(ring_pts)
 
+	var segs: int = clampi(active_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
 	for r in range(rings):
 		var v0 := float(r) / float(rings)
 		var v1 := float(r + 1) / float(rings)
+		var bf0: float = clampf((v0 - 0.08) / 0.82, 0.0, 1.0) * float(maxi(1, segs - 1))
+		var b0_a: int = clampi(int(floor(bf0)), 0, segs - 1)
+		var b0_b: int = clampi(b0_a + 1, 0, segs - 1)
+		var w0_b: float = bf0 - float(b0_a)
+		var w0_a: float = 1.0 - w0_b
+		var bones0 := PackedInt32Array([b0_a, b0_b, 0, 0])
+		var weights0 := PackedFloat32Array([w0_a, w0_b, 0.0, 0.0])
+
+		var bf1: float = clampf((v1 - 0.08) / 0.82, 0.0, 1.0) * float(maxi(1, segs - 1))
+		var b1_a: int = clampi(int(floor(bf1)), 0, segs - 1)
+		var b1_b: int = clampi(b1_a + 1, 0, segs - 1)
+		var w1_b: float = bf1 - float(b1_a)
+		var w1_a: float = 1.0 - w1_b
+		var bones1 := PackedInt32Array([b1_a, b1_b, 0, 0])
+		var weights1 := PackedFloat32Array([w1_a, w1_b, 0.0, 0.0])
+
 		for s in range(radial):
 			var u0 := float(s) / float(radial)
 			var u1 := float(s + 1) / float(radial)
@@ -109,17 +133,18 @@ func _build_organic_torso_mesh() -> void:
 			var p01: Vector3 = grid[r][s + 1]
 			var p11: Vector3 = grid[r + 1][s + 1]
 
-			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
-			st.set_uv(Vector2(u1, v0)); st.add_vertex(p01)
-			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_bones(bones0); st.set_weights(weights0); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_bones(bones0); st.set_weights(weights0); st.set_uv(Vector2(u1, v0)); st.add_vertex(p01)
+			st.set_bones(bones1); st.set_weights(weights1); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
 
-			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
-			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
-			st.set_uv(Vector2(u0, v1)); st.add_vertex(p10)
+			st.set_bones(bones0); st.set_weights(weights0); st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_bones(bones1); st.set_weights(weights1); st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_bones(bones1); st.set_weights(weights1); st.set_uv(Vector2(u0, v1)); st.add_vertex(p10)
 
 	st.generate_normals()
 	st.generate_tangents()
 	torso_mesh.mesh = st.commit()
+	torso_mesh.skeleton = NodePath("..")
 	torso_mesh.transform = Transform3D.IDENTITY
 	if preview_mode:
 		var old_rc := torso_mesh.get_node_or_null("SculptRaycastBody")
@@ -213,7 +238,8 @@ func _snap_to_torso_surface(b_t: float, raw_off: Vector3, pid: String, p_side: i
 	var sx := rx * cos(theta)
 	var sy := ry * sin(theta)
 	var n2 := Vector2(cos(theta) / rx, sin(theta) / ry).normalized()
-	var snapped := Vector3(sx - n2.x * embed_depth, sy - n2.y * embed_depth, z_val)
+	var dyn_embed: float = embed_depth + minf(rx, ry) * 0.08
+	var snapped := Vector3(sx - n2.x * dyn_embed, sy - n2.y * dyn_embed, z_val)
 	return {
 		"pos": snapped,
 		"normal": Vector3(n2.x, n2.y, 0.0),
@@ -227,6 +253,7 @@ func _rebuild_skeleton_and_parts() -> void:
 	for child in skeleton.get_children():
 		if child is BoneAttachment3D:
 			child.queue_free()
+	_animated_parts.clear()
 	skeleton.clear_bones()
 
 	var seg_count := clampi(active_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
@@ -252,11 +279,6 @@ func _rebuild_skeleton_and_parts() -> void:
 		if skeleton.find_bone(target_bone) == -1:
 			target_bone = "spine_0"
 
-		var attachment := BoneAttachment3D.new()
-		attachment.name = "PartAttach_%d_%s" % [p_idx, str(p.get("part_id", "part"))]
-		attachment.bone_name = target_bone
-		skeleton.add_child(attachment)
-
 		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
 		var rot: Array = p.get("rot_deg", [0.0, 0.0, 0.0])
 		var scl: float = clampf(float(p.get("scale", 1.0)), 0.4, 2.2)
@@ -273,11 +295,36 @@ func _rebuild_skeleton_and_parts() -> void:
 		var bone_center_y := _sample_spine_center(b_t).y
 		var hip_height := maxf(0.18, bone_center_y + snapped_pos.y)
 
+		# Create a girth-extended socket bone parented to the spine bone so parts pivot right at the skin surface
+		var socket_name: String = "socket_%d" % p_idx
+		var socket_idx: int = skeleton.add_bone(socket_name)
+		skeleton.set_bone_parent(socket_idx, b_idx)
+		skeleton.set_bone_rest(socket_idx, Transform3D(Basis.IDENTITY, snapped_pos))
+		skeleton.reset_bone_pose(socket_idx)
+
+		var attachment := BoneAttachment3D.new()
+		attachment.name = "PartAttach_%d_%s" % [p_idx, pid_str]
+		attachment.bone_name = socket_name
+		skeleton.add_child(attachment)
+
 		var part_node := _build_sculpted_part(p, skin_mat, hip_height, scl)
-		part_node.position = snapped_pos
-		part_node.rotation_degrees = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
+		var base_rot_rad := Vector3(
+			deg_to_rad(float(rot[0])),
+			deg_to_rad(float(rot[1])),
+			deg_to_rad(float(rot[2]))
+		)
+		part_node.position = Vector3.ZERO
+		part_node.rotation = base_rot_rad
 		part_node.scale = Vector3.ONE * scl
 		attachment.add_child(part_node)
+		_animated_parts.append({
+			"node": part_node,
+			"part_id": pid_str,
+			"side": float(p_side),
+			"bone_idx": b_idx,
+			"base_pos": snapped_pos,
+			"base_rot": base_rot_rad,
+		})
 
 
 func _make_limb_segment(p_from: Vector3, p_to: Vector3, radius: float, mat: Material) -> MeshInstance3D:
@@ -298,60 +345,74 @@ func _make_limb_segment(p_from: Vector3, p_to: Vector3, radius: float, mat: Mate
 	return seg
 
 
+func _make_skin_bridge(p_inner: Vector3, p_outer: Vector3, r_inner: float, r_outer: float, mat: Material) -> MeshInstance3D:
+	## Stretches a tapered skin-matched organic sleeve from inside the torso out onto a moving joint.
+	var bridge := MeshInstance3D.new()
+	var diff := p_outer - p_inner
+	var dist := maxf(0.05, diff.length())
+	var cyl := CylinderMesh.new()
+	cyl.bottom_radius = r_inner
+	cyl.top_radius = r_outer
+	cyl.height = dist
+	cyl.radial_segments = 14
+	bridge.mesh = cyl
+	bridge.position = (p_inner + p_outer) * 0.5
+	var up_dir := diff.normalized()
+	var ref_axis := Vector3.FORWARD if absf(up_dir.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT
+	var x_axis := ref_axis.cross(up_dir).normalized()
+	var z_axis := x_axis.cross(up_dir).normalized()
+	bridge.basis = Basis(x_axis, up_dir, z_axis)
+	bridge.material_override = mat
+	return bridge
+
+
 func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float = 0.56, part_scale: float = 1.0) -> Node3D:
 	var holder := Node3D.new()
 	var pid: String = str(p.get("part_id", "fin"))
-	var side: int = int(p.get("side", 1))
-	if side == 0:
-		side = 1
+	var side: float = float(p.get("side", 1))
+	if side == 0.0:
+		side = 1.0
 
 	if pid == "fin":
-		# Swept organic airfoil pectoral fin
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var root_f := Vector3(0.0, 0.04, 0.16)
-		var root_b := Vector3(0.0, -0.02, -0.22)
-		var tip := Vector3(0.58 * side, -0.06, -0.34)
-		var mid := Vector3(0.28 * side, 0.05, 0.02)
-		st.set_uv(Vector2(0, 0)); st.add_vertex(root_f)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
-		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
-		st.set_uv(Vector2(1, 1)); st.add_vertex(tip)
-		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
-		# Back face for thickness
-		st.set_uv(Vector2(0, 0)); st.add_vertex(root_f)
-		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
-		st.set_uv(Vector2(1, 0)); st.add_vertex(mid)
-		st.set_uv(Vector2(0.5, 1)); st.add_vertex(root_b)
-		st.set_uv(Vector2(1, 1)); st.add_vertex(tip)
-		st.generate_normals()
-		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
-		mi.material_override = skin_mat
-		holder.add_child(mi)
+		# Tapered pectoral skin sleeve bridging torso interior -> moving fin root
+		var fin_mat := PBRTextureFactory.make_pbr_standard_material(
+			"fin_membrane", Color("#125a70"), Color("#38bdf8"), 0.05, 0.25, 0.40, 6.0
+		)
+		var p_in := Vector3(-0.10 * side, 0.0, 0.0)
+		var p_out := Vector3(0.08 * side, -0.01, -0.02)
+		var sleeve := _make_skin_bridge(p_in, p_out, 0.095, 0.058, skin_mat if skin_mat != null else fin_mat)
+		holder.add_child(sleeve)
+
+		var blade := MeshInstance3D.new()
+		var b_mesh := PrismMesh.new()
+		b_mesh.size = Vector3(0.46, 0.032, 0.28)
+		blade.mesh = b_mesh
+		blade.position = Vector3(0.24 * side, -0.02, -0.05)
+		blade.rotation_degrees = Vector3(8.0, -18.0 * side, -14.0 * side)
+		blade.material_override = fin_mat
+		holder.add_child(blade)
+
+		var rib := _make_limb_segment(p_out, Vector3(0.42 * side, -0.05, -0.10), 0.026, skin_mat if skin_mat != null else fin_mat)
+		holder.add_child(rib)
+
 	elif pid == "limb":
-		# Ground-aware articulated tetrapod limb: skin-matched hip collar -> femur -> knee -> tibia -> ankle -> planted webbed foot
+		# Ground-aware articulated tetrapod limb with stretched-skin hip/thigh sleeve and natural outward knee splay
 		var limb_mat := PBRTextureFactory.make_pbr_standard_material(
 			"bone_limb", Color("#7c6a4a"), Color("#d6c298"), 0.07, 0.45, 0.72, 6.0
 		)
-		var reach_y: float = clampf(hip_height / maxf(0.35, part_scale), 0.18, 1.85)
+		var reach_y: float = clampf(hip_height / maxf(0.35, part_scale), 0.08, 2.20)
+		var p_in := Vector3(-0.12 * side, 0.03, 0.0)
 		var p_hip := Vector3(0.0, 0.0, 0.0)
-		var p_knee := Vector3(0.21 * side, -reach_y * 0.38, 0.03)
-		var p_ankle := Vector3(0.26 * side, -reach_y + 0.045, 0.07)
-		var p_foot := Vector3(0.27 * side, -reach_y + 0.032, 0.11)
+		var p_mid_thigh := Vector3(0.15 * side, -reach_y * 0.19, 0.03)
+		var p_knee := Vector3(0.29 * side, -reach_y * 0.40, 0.06)
+		var p_ankle := Vector3(0.31 * side, -reach_y + 0.045, 0.09)
+		var p_foot := Vector3(0.32 * side, -reach_y + 0.032, 0.14)
 
-		var hip_collar := MeshInstance3D.new()
-		var hc_mesh := SphereMesh.new()
-		hc_mesh.radius = 0.095
-		hc_mesh.height = 0.18
-		hip_collar.mesh = hc_mesh
-		hip_collar.position = p_hip
-		hip_collar.material_override = skin_mat if skin_mat != null else limb_mat
+		# Stretched skin sleeve from inside torso over hip and upper thigh
+		var hip_sleeve := _make_skin_bridge(p_in, p_mid_thigh, 0.125, 0.076, skin_mat if skin_mat != null else limb_mat)
+		holder.add_child(hip_sleeve)
 
-		var upper := _make_limb_segment(p_hip, p_knee, 0.068, limb_mat)
-
+		var upper := _make_limb_segment(p_hip, p_knee, 0.066, limb_mat)
 		var knee := MeshInstance3D.new()
 		var k_mesh := SphereMesh.new()
 		k_mesh.radius = 0.072
@@ -361,7 +422,6 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		knee.material_override = limb_mat
 
 		var lower := _make_limb_segment(p_knee, p_ankle, 0.054, limb_mat)
-
 		var ankle := MeshInstance3D.new()
 		var a_mesh := SphereMesh.new()
 		a_mesh.radius = 0.056
@@ -372,42 +432,36 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 
 		var foot := MeshInstance3D.new()
 		var f_mesh := SphereMesh.new()
-		f_mesh.radius = 0.105
+		f_mesh.radius = 0.112
 		f_mesh.height = 0.064
 		foot.mesh = f_mesh
 		foot.position = p_foot
 		foot.material_override = limb_mat
 
-		holder.add_child(hip_collar)
 		holder.add_child(upper)
 		holder.add_child(knee)
 		holder.add_child(lower)
 		holder.add_child(ankle)
 		holder.add_child(foot)
+
 	elif pid == "mandible":
-		# Curved 2-segment socketed pincer mandibles seated into the lower snout flank
+		# 25% larger curved 2-segment pincer mandibles with stretched-skin cheek sockets
 		var jaw_mat := PBRTextureFactory.make_pbr_standard_material(
 			"mandible_chitin", Color("#6b1d1d"), Color("#be123c"), 0.08, 0.25, 0.55, 7.0, FastNoiseLite.TYPE_CELLULAR
 		)
 		for j_side in [-1, 1]:
-			var p_root := Vector3(0.085 * j_side, 0.0, 0.0)
-			var p_elbow := Vector3(0.165 * j_side, -0.02, 0.16)
-			var p_tip := Vector3(0.055 * j_side, -0.025, 0.34)
+			var p_in := Vector3(0.05 * j_side, 0.02, -0.09)
+			var p_root := Vector3(0.11 * j_side, -0.01, 0.04)
+			var p_elbow := Vector3(0.21 * j_side, -0.025, 0.22)
+			var p_tip := Vector3(0.065 * j_side, -0.03, 0.44)
 
-			var socket := MeshInstance3D.new()
-			var s_mesh := SphereMesh.new()
-			s_mesh.radius = 0.068
-			s_mesh.height = 0.125
-			socket.mesh = s_mesh
-			socket.position = p_root
-			socket.material_override = skin_mat if skin_mat != null else jaw_mat
-
-			var basal := _make_limb_segment(p_root, p_elbow, 0.044, jaw_mat)
+			var cheek_sleeve := _make_skin_bridge(p_in, p_root, 0.092, 0.058, skin_mat if skin_mat != null else jaw_mat)
+			var basal := _make_limb_segment(p_root, p_elbow, 0.052, jaw_mat)
 
 			var condyle := MeshInstance3D.new()
 			var c_mesh := SphereMesh.new()
-			c_mesh.radius = 0.046
-			c_mesh.height = 0.092
+			c_mesh.radius = 0.054
+			c_mesh.height = 0.108
 			condyle.mesh = c_mesh
 			condyle.position = p_elbow
 			condyle.material_override = jaw_mat
@@ -415,8 +469,8 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 			var fang := MeshInstance3D.new()
 			var f_diff := p_tip - p_elbow
 			var cone := CylinderMesh.new()
-			cone.top_radius = 0.008
-			cone.bottom_radius = 0.042
+			cone.top_radius = 0.009
+			cone.bottom_radius = 0.050
 			cone.height = f_diff.length()
 			fang.mesh = cone
 			fang.position = (p_elbow + p_tip) * 0.5
@@ -427,120 +481,77 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 			fang.basis = Basis(x_f, up_f, z_f)
 			fang.material_override = jaw_mat
 
-			holder.add_child(socket)
+			holder.add_child(cheek_sleeve)
 			holder.add_child(basal)
 			holder.add_child(condyle)
 			holder.add_child(fang)
-	elif pid == "siphon":
-		# Swept-back dorsal bio-acoustic crest/siphon with organic collar and subtle resonator glow
-		var collar := MeshInstance3D.new()
-		var c_mesh := SphereMesh.new()
-		c_mesh.radius = 0.085
-		c_mesh.height = 0.12
-		collar.mesh = c_mesh
-		collar.position = Vector3(0.0, -0.02, -0.02)
-		collar.material_override = skin_mat
 
+	elif pid == "siphon":
+		# Swept-back dorsal bio-acoustic crest/siphon with stretched skin collar
+		var collar := _make_skin_bridge(Vector3(0.0, -0.09, 0.0), Vector3(0.0, 0.06, -0.03), 0.10, 0.068, skin_mat)
 		var crest := MeshInstance3D.new()
 		var tube := CylinderMesh.new()
 		tube.top_radius = 0.028
-		tube.bottom_radius = 0.068
-		tube.height = 0.26
+		tube.bottom_radius = 0.066
+		tube.height = 0.28
 		crest.mesh = tube
-		crest.rotation_degrees = Vector3(-54.0, 0.0, 0.0)
-		crest.position = Vector3(0.0, 0.05, -0.10)
-		var bio_col := Color(active_dna.biolum_color_hex) if active_dna else Color("#2cf5d8")
-		var mat := PBRTextureFactory.make_pbr_standard_material(
-			"siphon_org", Color("#0f3d4c"), Color("#2a8a8e"), 0.08, 0.25, 0.48, 5.0
-		)
-		mat.emission_enabled = true
-		mat.emission = bio_col
-		mat.emission_energy_multiplier = 0.28
-		crest.material_override = mat
-
-		var tip_node := MeshInstance3D.new()
-		var t_mesh := SphereMesh.new()
-		t_mesh.radius = 0.032
-		t_mesh.height = 0.064
-		tip_node.mesh = t_mesh
-		tip_node.position = Vector3(0.0, 0.125, -0.205)
-		var tip_mat := StandardMaterial3D.new()
-		tip_mat.albedo_color = bio_col
-		tip_mat.roughness = 0.2
-		tip_mat.emission_enabled = true
-		tip_mat.emission = bio_col
-		tip_mat.emission_energy_multiplier = 0.55
-		tip_node.material_override = tip_mat
-
+		crest.position = Vector3(0.0, 0.13, -0.06)
+		crest.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
+		var siphon_mat := StandardMaterial3D.new()
+		siphon_mat.albedo_color = Color("#1e293b")
+		siphon_mat.roughness = 0.35
+		siphon_mat.emission_enabled = true
+		siphon_mat.emission = Color("#38bdf8")
+		siphon_mat.emission_energy_multiplier = 0.85
+		crest.material_override = siphon_mat
 		holder.add_child(collar)
 		holder.add_child(crest)
-		holder.add_child(tip_node)
-	elif pid == "eye":
-		# Recessed brow socket + glossy dark eye + specular highlight
-		var socket := MeshInstance3D.new()
-		var s_mesh := SphereMesh.new()
-		s_mesh.radius = 0.115
-		s_mesh.height = 0.19
-		socket.mesh = s_mesh
-		socket.material_override = skin_mat
 
-		var eyeball := MeshInstance3D.new()
+	elif pid == "eye":
+		# Compound eye seated inside a stretched-skin orbital eyelid sleeve
+		var lid_sleeve := _make_skin_bridge(Vector3(-0.07 * side, -0.02, -0.04), Vector3(0.02 * side, 0.01, 0.02), 0.088, 0.068, skin_mat)
+		var eye_ball := MeshInstance3D.new()
 		var e_mesh := SphereMesh.new()
-		e_mesh.radius = 0.085
-		e_mesh.height = 0.17
-		eyeball.mesh = e_mesh
-		eyeball.position = Vector3(0.03 * side, 0.01, 0.045)
-		var e_mat := StandardMaterial3D.new()
-		e_mat.albedo_color = Color("#0b132b")
-		e_mat.roughness = 0.04
-		e_mat.metallic = 0.15
-		e_mat.clearcoat_enabled = true
-		eyeball.material_override = e_mat
-		holder.add_child(socket)
-		holder.add_child(eyeball)
+		e_mesh.radius = 0.068
+		e_mesh.height = 0.136
+		eye_ball.mesh = e_mesh
+		eye_ball.position = Vector3(0.025 * side, 0.01, 0.03)
+		var eye_mat := StandardMaterial3D.new()
+		eye_mat.albedo_color = Color("#090d16")
+		eye_mat.roughness = 0.06
+		eye_mat.metallic = 0.35
+		eye_mat.clearcoat_enabled = true
+		eye_mat.clearcoat = 1.0
+		eye_ball.material_override = eye_mat
+		holder.add_child(lid_sleeve)
+		holder.add_child(eye_ball)
+
 	elif pid == "plate":
-		# Swept-back organic dorsal ridge blade with submerged root embedded cleanly into the spine
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var base_f := Vector3(0.0, -0.07, 0.20)
-		var base_b := Vector3(0.0, -0.07, -0.22)
-		var base_l := Vector3(-0.055, -0.05, 0.0)
-		var base_r := Vector3(0.055, -0.05, 0.0)
-		var crest_mid := Vector3(0.0, 0.16, -0.02)
-		var tip := Vector3(0.0, 0.28, -0.24)
-		var tris := [
-			# Right flank
-			[base_f, base_r, crest_mid],
-			[base_r, base_b, crest_mid],
-			[base_r, tip, crest_mid],
-			[base_b, tip, base_r],
-			# Left flank
-			[base_f, crest_mid, base_l],
-			[base_l, crest_mid, base_b],
-			[base_l, crest_mid, tip],
-			[base_b, base_l, tip],
-		]
-		for tri in tris:
-			st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(tri[0])
-			st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(tri[1])
-			st.set_uv(Vector2(0.5, 1.0)); st.add_vertex(tri[2])
-		st.generate_normals()
+		# Dorsal armor ridge plate with stretched skin base root
+		var root_sleeve := _make_skin_bridge(Vector3(0.0, -0.08, 0.0), Vector3(0.0, 0.04, 0.0), 0.095, 0.055, skin_mat)
 		var plate := MeshInstance3D.new()
-		plate.mesh = st.commit()
-		plate.position = Vector3(0.0, 0.02, 0.0)
-		plate.material_override = PBRTextureFactory.make_pbr_standard_material(
-			"dorsal_plate", Color("#78350f"), Color("#d97706"), 0.06, 0.4, 0.7, 9.0, FastNoiseLite.TYPE_CELLULAR
+		var p_mesh := PrismMesh.new()
+		p_mesh.size = Vector3(0.09, 0.24, 0.34)
+		plate.mesh = p_mesh
+		plate.position = Vector3(0.0, 0.11, -0.02)
+		plate.rotation_degrees = Vector3(-14.0, 0.0, 0.0)
+		var plate_mat := PBRTextureFactory.make_pbr_standard_material(
+			"dorsal_plate", Color("#5c2d16"), Color("#b45309"), 0.08, 0.38, 0.62, 6.0, FastNoiseLite.TYPE_CELLULAR
 		)
+		plate.material_override = plate_mat
+		holder.add_child(root_sleeve)
 		holder.add_child(plate)
 
-	var custom_hex: String = str(p.get("color_hex", ""))
-	if not custom_hex.is_empty():
-		var tint := Color(custom_hex)
-		for c in holder.get_children():
-			if c is MeshInstance3D and c.material_override is StandardMaterial3D:
-				var dup := (c.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-				dup.albedo_color = tint
-				c.material_override = dup
+	var color_hex: String = str(p.get("color_hex", ""))
+	if not color_hex.is_empty():
+		var tint := Color.html(color_hex)
+		for child in holder.get_children():
+			if child is MeshInstance3D and child.material_override != null and child.material_override != skin_mat:
+				var dup: Material = child.material_override.duplicate() as Material
+				if dup is StandardMaterial3D:
+					dup.albedo_color = tint
+				child.material_override = dup
+
 	return holder
 
 
@@ -567,14 +578,54 @@ func find_nearest_spine_bone(local_pos: Vector3) -> int:
 func _unhandled_input(event: InputEvent) -> void:
 	if preview_mode or not is_multiplayer_authority():
 		return
+	if event is InputEventScreenTouch:
+		if event.pressed and _touch_move_index == -1:
+			_touch_move_index = event.index
+			_touch_origin = event.position
+			_touch_move_vec = Vector2.ZERO
+		elif not event.pressed and event.index == _touch_move_index:
+			_touch_move_index = -1
+			_touch_move_vec = Vector2.ZERO
+	elif event is InputEventScreenDrag and event.index == _touch_move_index:
+		var delta_vec: Vector2 = event.position - _touch_origin
+		_touch_move_vec = (delta_vec / 90.0).limit_length(1.0)
 	if event.is_action_pressed("social_call"):
-		var social_pwr: float = float(derived_stats.get("social", 10.0))
-		GameEventBus.social_call_emitted.emit(name, global_position, 10.0 + social_pwr * 0.25, social_pwr)
-	elif event.is_action_pressed("bio_flash") and atp_stamina >= 20.0:
-		atp_stamina -= 20.0
-		var rad := 11.0 if active_dna.skin_archetype == "biolum" else 7.5
-		GameEventBus.bio_flash_triggered.emit(name, global_position, rad)
-		GameEventBus.world_toast.emit("Bio-Flash triggered! Nearby creatures dazzled.")
+		trigger_social_call()
+	elif event.is_action_pressed("bio_flash"):
+		trigger_bio_flash()
+
+
+func set_touch_sprint(active: bool) -> void:
+	_touch_sprint = active
+
+
+func get_touch_joystick_state() -> Dictionary:
+	return {
+		"active": _touch_move_index != -1,
+		"origin": _touch_origin,
+		"vec": _touch_move_vec,
+		"max_radius": 90.0,
+	}
+
+
+func trigger_social_call() -> void:
+	if preview_mode or not is_multiplayer_authority():
+		return
+	var social_pwr: float = float(derived_stats.get("social", 10.0))
+	GameEventBus.social_call_emitted.emit(name, global_position, 10.0 + social_pwr * 0.25, social_pwr)
+	GameEventBus.world_toast.emit("Social Call emitted (power %.0f)!" % social_pwr)
+
+
+func trigger_bio_flash() -> void:
+	if preview_mode or not is_multiplayer_authority():
+		return
+	if atp_stamina < 20.0:
+		GameEventBus.world_toast.emit("Need 20 ATP for Bio-Flash!")
+		return
+	atp_stamina -= 20.0
+	var rad := 11.0 if active_dna.skin_archetype == "biolum" else 7.5
+	GameEventBus.bio_flash_triggered.emit(name, global_position, rad)
+	GameEventBus.world_toast.emit("Bio-Flash triggered! Nearby creatures dazzled.")
 
 
 func _physics_process(delta: float) -> void:
@@ -593,8 +644,10 @@ func _physics_process(delta: float) -> void:
 		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
 		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
 	)
+	if _touch_move_vec.length() > 0.05:
+		input_vec = _touch_move_vec
 	var dir := Vector3(input_vec.x, 0.0, input_vec.y).normalized()
-	var sprinting := Input.is_action_pressed("sprint") and atp_stamina > 5.0
+	var sprinting := (Input.is_action_pressed("sprint") or _touch_sprint) and atp_stamina > 5.0
 	var env_mult: float = derived_stats.get("water_speed_mult", 1.0) if is_submerged else derived_stats.get("land_speed_mult", 0.7)
 	var thrust_bonus: float = float(derived_stats.get("thrust", 20.0)) * 0.08
 	var spd := (move_speed + thrust_bonus) * env_mult * (sprint_multiplier if sprinting else 1.0)
@@ -619,11 +672,85 @@ func _physics_process(delta: float) -> void:
 		var target_yaw := atan2(dir.x, dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 8.0 * delta)
 
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
 	if gait_modifier:
-		gait_modifier.swim_speed = Vector2(velocity.x, velocity.z).length()
+		gait_modifier.swim_speed = horiz_speed
 		gait_modifier.is_terrestrial = not is_submerged
+	_animate_procedural_gait(delta, horiz_speed)
 
 	GameEventBus.vitals_updated.emit(name, integrity_hp, hydration, atp_stamina, evolution_points)
+
+
+func _animate_procedural_gait(delta: float, horiz_speed: float) -> void:
+	## Drives biome-aware procedural locomotion:
+	## - Aquatic (is_submerged): sinusoidal spine S-wave, figure-8 pectoral fin sculling, tucked limb paddle.
+	## - Terrestrial (not is_submerged): alternating diagonal tetrapod leg stride with swing-phase foot lift,
+	##   folded fins, and subtle spine roll/bob synced to stride frequency.
+	if preview_mode or skeleton == null:
+		return
+
+	var target_land: float = 0.0 if is_submerged else 1.0
+	_gait_blend_land = lerpf(_gait_blend_land, target_land, clampf(delta * 5.0, 0.0, 1.0))
+
+	var speed_norm: float = clampf(horiz_speed / maxf(1.0, move_speed), 0.0, 1.8)
+	var freq: float = lerpf(2.2, 7.2, clampf(speed_norm, 0.0, 1.0))
+	_gait_phase = fmod(_gait_phase + delta * freq, TAU * 64.0)
+
+	# 1. Procedural spine undulation (smooth S-wave in water, subtle lateral sway on land)
+	var bone_count: int = skeleton.get_bone_count()
+	if bone_count > 1:
+		var wave_amp: float = lerpf(0.055, 0.022, _gait_blend_land) * (0.25 + 0.75 * speed_norm)
+		for i in range(bone_count):
+			var frac: float = float(i) / maxf(1.0, float(bone_count - 1))
+			var yaw_wave: float = sin(_gait_phase - frac * 2.6) * wave_amp * (0.35 + 0.65 * frac)
+			var roll_sway: float = sin(_gait_phase) * 0.03 * _gait_blend_land * speed_norm
+			var pose_q := Quaternion.from_euler(Vector3(0.0, yaw_wave, roll_sway))
+			skeleton.set_bone_pose_rotation(i, pose_q)
+
+	# 2. Articulated part locomotion (legs, fins, mandibles, siphon)
+	var limb_pair_counter: int = 0
+	for entry in _animated_parts:
+		var node: Node3D = entry.get("node", null)
+		if node == null or not is_instance_valid(node):
+			continue
+		var pid: String = str(entry.get("part_id", ""))
+		var side: float = float(entry.get("side", 1.0))
+		var b_idx: int = int(entry.get("bone_idx", 1))
+		var base_pos: Vector3 = entry.get("base_pos", Vector3.ZERO)
+		var base_rot: Vector3 = entry.get("base_rot", Vector3.ZERO)
+
+		if pid == "limb":
+			# Alternating diagonal tetrapod phase: opposite sides and front/rear pairs offset by PI
+			var pair_offset: float = PI if ((b_idx + limb_pair_counter) % 2 == 1) else 0.0
+			var side_offset: float = 0.0 if side >= 0.0 else PI
+			var leg_phase: float = _gait_phase + pair_offset + side_offset
+			limb_pair_counter += 1
+
+			# Terrestrial stride: hip swings fore/aft, foot lifts during forward swing
+			var land_swing: float = sin(leg_phase) * 0.42 * speed_norm
+			var land_lift: float = maxf(0.0, cos(leg_phase)) * 0.085 * speed_norm
+			# Aquatic paddle: limbs tuck slightly back and paddle gently
+			var swim_tuck: float = -0.48 + sin(leg_phase * 0.75) * 0.18 * (0.3 + 0.7 * speed_norm)
+
+			var pitch_x: float = lerpf(swim_tuck, land_swing, _gait_blend_land)
+			var lift_y: float = land_lift * _gait_blend_land
+			node.rotation = base_rot + Vector3(pitch_x, 0.0, 0.0)
+			node.position = base_pos + Vector3(0.0, lift_y, 0.0)
+
+		elif pid == "fin":
+			# Aquatic figure-8 pectoral sculling; folded gently back on land
+			var fin_phase: float = _gait_phase * 1.15 + (0.0 if side >= 0.0 else 0.6)
+			var swim_sweep: float = sin(fin_phase) * 0.34 * (0.35 + 0.65 * speed_norm) * side
+			var swim_feather: float = cos(fin_phase) * 0.22 * (0.35 + 0.65 * speed_norm)
+			var land_fold: float = -0.35 * side
+			var yaw_y: float = lerpf(swim_sweep, land_fold, _gait_blend_land)
+			var pitch_x: float = lerpf(swim_feather, 0.0, _gait_blend_land)
+			node.rotation = base_rot + Vector3(pitch_x, yaw_y, 0.0)
+
+		elif pid == "mandible":
+			# Subtle respiratory / predatory jaw pulse
+			var jaw_pulse: float = sin(_gait_phase * 0.5) * 0.06
+			node.rotation = base_rot + Vector3(jaw_pulse, 0.0, 0.0)
 
 
 func _step_ecology_physiology(delta: float) -> void:

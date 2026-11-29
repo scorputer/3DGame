@@ -1,0 +1,4 @@
+.godot/
+*.log
+qa_screenshots/
+.import/

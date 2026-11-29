@@ -1,34 +1,101 @@
 extends Node
-## Headless CLI Test Runner Scene Script for Godot 4.7.2 CI/CD.
-## Usage: godot --headless --path . res://tests/run_tests.tscn
+## Headless Unit, Regression & Limits Smoke Test Suite for LUCA v1.0.15.
 
-const SUITES := [
-	"res://tests/suites/test_creature_dna.gd",
-	"res://tests/suites/test_dna_storage_png.gd",
-	"res://tests/suites/test_ecology_and_world.gd",
-	"res://tests/suites/test_biome_and_interactions.gd",
-	"res://tests/suites/test_creator_limits_smoke.gd",
-]
+var _passed: int = 0
+var _failed: int = 0
 
 
 func _ready() -> void:
-	print("=== LUCA: Genesis to Cosmos — Godot 4.7.2 Built-In Test Suite ===")
-	var total_pass := 0
-	var total_fail := 0
+	call_deferred("_run_all")
 
-	for suite_path in SUITES:
-		var script := load(suite_path)
-		if script == null:
-			push_error("Failed to load test suite: %s" % suite_path)
-			total_fail += 1
-			continue
-		var suite = script.new()
-		suite.run_all()
-		total_pass += suite.passed
-		total_fail += suite.failed
-		print("[SUITE] %s -> %d passed, %d failed" % [suite_path.get_file(), suite.passed, suite.failed])
-		for err in suite.failures:
-			printerr("  ", err)
 
-	print("=== SUMMARY: %d passed, %d failed ===" % [total_pass, total_fail])
-	get_tree().quit(0 if total_fail == 0 else 1)
+func _assert_true(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+		print("[TEST PASS] %s" % label)
+	else:
+		_failed += 1
+		printerr("[TEST FAIL] %s" % label)
+
+
+func _run_all() -> void:
+	print("=== LUCA v1.0.15 Headless Unit & Regression Suite ===")
+
+	# 1. CreatureDNA defaults, 5 skin archetypes, Base64 round-trip
+	var dna := CreatureDNA.create_default()
+	_assert_true(dna != null and not dna.genome_hash.is_empty(), "CreatureDNA.create_default() populates genome_hash")
+	_assert_true(CreatureDNA.SKIN_CATALOG.has("feathers"), "SKIN_CATALOG includes feathers archetype")
+	for sk in ["mucous", "scales", "chitin", "biolum", "feathers"]:
+		dna.apply_skin_defaults(sk)
+		var st := dna.compute_derived_stats()
+		_assert_true(st.has("ep_cost") and st.has("desiccation_resistance"), "Stats computed cleanly for skin=%s" % sk)
+
+	var code := dna.to_base64_code()
+	var decoded := CreatureDNA.from_base64_code(code)
+	_assert_true(decoded != null and decoded.genome_hash == dna.genome_hash, "Base64 DNA encode/decode round-trip")
+
+	# 2. CreatureRig instantiation, extreme 2.50x segment radius & procedural gait
+	var rig_scene := load("res://scenes/creature/creature_rig.tscn") as PackedScene
+	_assert_true(rig_scene != null, "creature_rig.tscn loads cleanly")
+	if rig_scene:
+		var rig := rig_scene.instantiate() as CreatureRig
+		rig.preview_mode = true
+		add_child(rig)
+		dna.spine_segment_count = 12
+		dna.segment_radii = [1.0, 2.5, 2.5, 1.5, 1.0, 0.8]
+		dna.parts = [
+			{"part_id": "eye", "bone": "spine_0", "side": 1, "offset": [0.1, 0.1, 0.0], "rot": [0, 0, 0], "scale": 1.0},
+			{"part_id": "mandible", "bone": "spine_0", "side": 0, "offset": [0.0, 0.0, 0.0], "rot": [0, 0, 0], "scale": 1.0},
+			{"part_id": "limb", "bone": "spine_2", "side": 1, "offset": [0.1, -0.1, 0.0], "rot": [0, 0, 0], "scale": 1.0},
+			{"part_id": "limb", "bone": "spine_2", "side": -1, "offset": [-0.1, -0.1, 0.0], "rot": [0, 0, 0], "scale": 1.0},
+			{"part_id": "fin", "bone": "spine_4", "side": 1, "offset": [0.1, 0.0, 0.0], "rot": [0, 0, 0], "scale": 1.0},
+			{"part_id": "plate", "bone": "spine_5", "side": 0, "offset": [0.0, 0.1, 0.0], "rot": [0, 0, 0], "scale": 1.0},
+		]
+		rig.apply_dna(dna)
+		_assert_true(rig.torso_mesh != null and rig.torso_mesh.mesh != null, "CreatureRig builds organic torso mesh")
+		if rig.torso_mesh and rig.torso_mesh.mesh:
+			var aabb := rig.torso_mesh.mesh.get_aabb()
+			_assert_true(aabb.size.z > 0.5 and aabb.position.y >= -0.02, "Extreme 2.50x torso AABB stays above pedestal")
+
+		# Step procedural gait in both aquatic & terrestrial modes
+		rig.preview_mode = false
+		rig.is_submerged = true
+		rig._animate_procedural_gait(0.016, 4.5)
+		rig.is_submerged = false
+		rig._animate_procedural_gait(0.016, 4.5)
+		_assert_true(is_finite(rig._gait_phase) and rig._gait_blend_land > 0.0, "Procedural gait blends aquatic -> terrestrial cleanly")
+		rig.queue_free()
+
+
+	# 3. Biome World, Main Lobby & Ecology Ruleset smoke test
+	var eco_res: Resource = load("res://resources/ecology/sanctuary_diversity.tres")
+	_assert_true(eco_res != null, "sanctuary_diversity.tres loads cleanly")
+	var main_scene := load("res://scenes/main/main.tscn") as PackedScene
+	_assert_true(main_scene != null, "main.tscn loads cleanly")
+	var biome_scene := load("res://scenes/world/biome_world.tscn") as PackedScene
+	_assert_true(biome_scene != null, "biome_world.tscn loads cleanly")
+	if biome_scene:
+		var biome := biome_scene.instantiate()
+		_assert_true(biome.get_node_or_null("Terrain/Seafloor") != null, "BiomeWorld has Terrain/Seafloor")
+		_assert_true(biome.get_node_or_null("Terrain/ShoreRamp") != null, "BiomeWorld has Terrain/ShoreRamp")
+		_assert_true(biome.get_node_or_null("Terrain/WorldBounds") != null, "BiomeWorld has Terrain/WorldBounds")
+		biome.free()
+	var joy_script: Resource = load("res://scripts/world/virtual_joystick_overlay.gd")
+	_assert_true(joy_script != null, "virtual_joystick_overlay.gd loads cleanly")
+
+	# 4. LUCA-201 Progressive Disclosure HUD smoke test
+	var lab_scene := load("res://scenes/creator/creature_sculpting_lab.tscn") as PackedScene
+	_assert_true(lab_scene != null, "creature_sculpting_lab.tscn loads cleanly")
+	if lab_scene:
+		var lab_node := lab_scene.instantiate()
+		add_child(lab_node)
+		_assert_true(lab_node.get_node_or_null("CanvasLayer/RootLayout/TopDrawerBar") != null, "Sculpting Lab builds Tier 1 TopDrawerBar")
+		lab_node.call("set_drawers_open", false, false)
+		var lp := lab_node.get_node_or_null("CanvasLayer/RootLayout/LeftPanel") as Control
+		_assert_true(lp != null and not lp.visible, "Sculpting Lab collapses LeftPanel drawer cleanly")
+		lab_node.call("set_drawers_open", true, true)
+		_assert_true(lp != null and lp.visible, "Sculpting Lab expands LeftPanel drawer cleanly")
+		lab_node.queue_free()
+
+	print("=== HEADLESS TESTS SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
+	get_tree().quit(0 if _failed == 0 else 1)

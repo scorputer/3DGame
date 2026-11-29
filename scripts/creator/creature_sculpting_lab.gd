@@ -29,10 +29,25 @@ var _part_color_picker: ColorPickerButton = null
 var _joint_radius_slider: HSlider = null
 var _joint_handles_root: Node3D = null
 var _show_handles_check: CheckButton = null
+var _touches: Dictionary = {}
+var _last_pinch_dist: float = 0.0
+var _pinch_sculpt_mode: bool = false
+var _pinch_mode_btn: Button = null
+var _cam_zoom: float = 3.45
+var _left_drawer_open: bool = true
+var _right_drawer_open: bool = true
+var _left_drawer_btn: Button = null
+var _right_drawer_btn: Button = null
+var _hud_foldables: Array[FoldableContainer] = []
 
 
 func _ready() -> void:
 	rig.preview_mode = true
+	if rig.camera:
+		rig.camera.current = false
+	var studio_cam := get_node_or_null("StudioCamera") as Camera3D
+	if studio_cam:
+		studio_cam.make_current()
 	var ped := get_node_or_null("StudioStage/Pedestal") as MeshInstance3D
 	if ped:
 		ped.material_override = PBRTextureFactory.make_pbr_standard_material(
@@ -84,16 +99,96 @@ func _ready() -> void:
 		var p_path := p_script.resource_path.to_lower() if p_script else ""
 		is_qa_capture = ("visual_creator_qa" in p_name) or ("visualcreatorqa" in p_name) or ("visual_creator_qa" in p_path)
 	set_joint_handles_visible(not is_qa_capture)
-	_apply_and_refresh("Sculpting Lab ready. Click 3D joint rings to resize; enable Click-to-Place to snap parts.")
+	var bottom_bar := get_node_or_null("CanvasLayer/RootLayout/BottomBar") as HBoxContainer
+	if bottom_bar:
+		_pinch_mode_btn = Button.new()
+		_pinch_mode_btn.text = "Pinch: Zoom"
+		_pinch_mode_btn.pressed.connect(_on_toggle_pinch_mode)
+		bottom_bar.add_child(_pinch_mode_btn)
+		bottom_bar.move_child(_pinch_mode_btn, 1)
+	_setup_progressive_hud(is_qa_capture)
+	_apply_and_refresh("Sculpting Lab ready. Drag to spin creature; pinch to zoom or toggle Pinch: Sculpt.")
+
+
+func _on_toggle_pinch_mode() -> void:
+	_pinch_sculpt_mode = not _pinch_sculpt_mode
+	if _pinch_mode_btn:
+		_pinch_mode_btn.text = "Pinch: Sculpt" if _pinch_sculpt_mode else "Pinch: Zoom"
+	status_label.text = "Pinch mode: Stretch/squish selected joint" if _pinch_sculpt_mode else "Pinch mode: Camera zoom"
+
+
+func _apply_camera_zoom(delta_zoom: float) -> void:
+	var cam := get_node_or_null("StudioCamera") as Camera3D
+	if cam == null:
+		return
+	_cam_zoom = clampf(_cam_zoom + delta_zoom, 1.65, 6.2)
+	var base_dir := Vector3(0.0, 1.55, 3.45).normalized()
+	cam.position = base_dir * _cam_zoom
+	cam.look_at(Vector3(0.0, 0.72, 0.0), Vector3.UP)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMagnifyGesture:
+		var factor_delta: float = event.factor - 1.0
+		if _pinch_sculpt_mode:
+			_adjust_selected_joint_radius(factor_delta * 1.2)
+		else:
+			_apply_camera_zoom(-factor_delta * 2.5)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_touches[event.index] = event.position
+			if _touches.size() == 2:
+				var pts: Array = _touches.values()
+				_last_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+		else:
+			_touches.erase(event.index)
+			if _touches.size() < 2:
+				_last_pinch_dist = 0.0
+	elif event is InputEventScreenDrag:
+		_touches[event.index] = event.position
+		if _touches.size() == 2:
+			var pts: Array = _touches.values()
+			var cur_dist: float = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+			if _last_pinch_dist > 1.0:
+				var pinch_delta: float = cur_dist - _last_pinch_dist
+				if _pinch_sculpt_mode:
+					_adjust_selected_joint_radius(pinch_delta * 0.004)
+				else:
+					_apply_camera_zoom(-pinch_delta * 0.008)
+			_last_pinch_dist = cur_dist
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# 1-finger touch: tap joint/surface or spin only the creature on the stationary pedestal
+	if event is InputEventScreenTouch:
+		if event.pressed and _touches.size() == 1:
+			if _try_pick_joint_handle(event.position):
+				return
+			if _surface_place_check and _surface_place_check.button_pressed and not _armed_part_id.is_empty():
+				if _try_place_part_on_surface(event.position):
+					return
+		return
+	elif event is InputEventScreenDrag:
+		if _touches.size() == 1:
+			turntable.rotate_y(event.relative.x * 0.012)
+		return
+
+	# Desktop Mouse Controls
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_adjust_selected_joint_radius(0.08)
+			if _pinch_sculpt_mode:
+				_adjust_selected_joint_radius(0.08)
+			else:
+				_apply_camera_zoom(-0.25)
 			return
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_adjust_selected_joint_radius(-0.08)
+			if _pinch_sculpt_mode:
+				_adjust_selected_joint_radius(-0.08)
+			else:
+				_apply_camera_zoom(0.25)
 			return
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -108,7 +203,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var delta: Vector2 = event.position - _last_mouse_pos
 		_last_mouse_pos = event.position
 		turntable.rotate_y(delta.x * 0.012)
-		turntable.rotation.x = clampf(turntable.rotation.x + delta.y * 0.008, -0.75, 0.75)
 
 
 func _on_species_name_changed(new_text: String) -> void:
@@ -449,3 +543,116 @@ func _try_place_part_on_surface(screen_pos: Vector2) -> bool:
 		})
 	_apply_and_refresh("Snapped '%s' onto spine_%d!" % [_armed_part_id, bone_idx])
 	return true
+
+
+func _setup_progressive_hud(is_qa_capture: bool) -> void:
+	var root_layout := get_node_or_null("CanvasLayer/RootLayout") as Control
+	var left_vbox := get_node_or_null("CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox") as VBoxContainer
+	if root_layout == null or left_vbox == null:
+		return
+
+	# Tier 3: Group LeftVBox controls into native Godot 4.7 FoldableContainer accordions
+	var group := FoldableGroup.new()
+	group.allow_folding_all = true
+
+	var sections: Array[Dictionary] = [
+		{"title": "Skin & Identity", "folded": false, "names": ["SpeciesNameInput", "SkinLabel", "SkinOption"]},
+		{"title": "Spine & Girth", "folded": true, "names": ["LengthLabel", "LengthSlider", "ArchLabel", "ArchSlider", "JointsLabel", "JointsSlider", "GirthLabel", "GirthSlider"]},
+		{"title": "Anatomy Parts", "folded": true, "names": ["BoneLabel", "BoneOption", "SymmetryCheck", "PartsVBox", "UndoPartBtn"]},
+	]
+
+	var moved_nodes: Dictionary = {}
+	for sec in sections:
+		var fc := FoldableContainer.new()
+		fc.title = str(sec.get("title", "Section"))
+		fc.foldable_group = group
+		var inner := VBoxContainer.new()
+		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fc.add_child(inner)
+		var name_list: Array = sec.get("names", [])
+		for node_name in name_list:
+			var n := left_vbox.get_node_or_null(str(node_name))
+			if n:
+				n.reparent(inner, false)
+				moved_nodes[n] = true
+		fc.folded = bool(sec.get("folded", true))
+		left_vbox.add_child(fc)
+		_hud_foldables.append(fc)
+
+	# Collect any remaining dynamic controls (e.g., advanced sculpt sliders/pickers) into Tier 3 accordion
+	var leftover: Array[Node] = []
+	for child in left_vbox.get_children():
+		if child == null or child.name == "TitleLabel" or child is FoldableContainer or moved_nodes.has(child):
+			continue
+		leftover.append(child)
+	if leftover.size() > 0:
+		var adv_fc := FoldableContainer.new()
+		adv_fc.title = "Advanced Sculpt"
+		adv_fc.foldable_group = group
+		var adv_inner := VBoxContainer.new()
+		adv_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		adv_fc.add_child(adv_inner)
+		for n in leftover:
+			n.reparent(adv_inner, false)
+		adv_fc.folded = true
+		left_vbox.add_child(adv_fc)
+		_hud_foldables.append(adv_fc)
+
+	# Tier 1: Compact floating top bar with drawer toggles
+	var top_bar := HBoxContainer.new()
+	top_bar.name = "TopDrawerBar"
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_left = 12.0
+	top_bar.offset_top = 8.0
+	top_bar.offset_right = -12.0
+	top_bar.offset_bottom = 44.0
+
+	_left_drawer_btn = Button.new()
+	_left_drawer_btn.custom_minimum_size = Vector2(116, 36)
+	_left_drawer_btn.pressed.connect(_on_toggle_left_drawer)
+	top_bar.add_child(_left_drawer_btn)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(spacer)
+
+	_right_drawer_btn = Button.new()
+	_right_drawer_btn.custom_minimum_size = Vector2(126, 36)
+	_right_drawer_btn.pressed.connect(_on_toggle_right_drawer)
+	top_bar.add_child(_right_drawer_btn)
+
+	root_layout.add_child(top_bar)
+
+	# Tier 2: Collapse drawers by default on mobile so 85%+ of the 3D viewport is unobstructed
+	var is_mobile: bool = OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+	var default_open: bool = (not is_mobile) or is_qa_capture
+	set_drawers_open(default_open, default_open)
+
+
+func _on_toggle_left_drawer() -> void:
+	set_drawers_open(not _left_drawer_open, _right_drawer_open)
+
+
+func _on_toggle_right_drawer() -> void:
+	set_drawers_open(_left_drawer_open, not _right_drawer_open)
+
+
+func set_drawers_open(left_open: bool, right_open: bool) -> void:
+	_left_drawer_open = left_open
+	_right_drawer_open = right_open
+
+	var left_panel := get_node_or_null("CanvasLayer/RootLayout/LeftPanel") as Control
+	if left_panel:
+		left_panel.visible = left_open
+		left_panel.mouse_filter = Control.MOUSE_FILTER_STOP if left_open else Control.MOUSE_FILTER_IGNORE
+	var right_panel := get_node_or_null("CanvasLayer/RootLayout/RightPanel") as Control
+	if right_panel:
+		right_panel.visible = right_open
+		right_panel.mouse_filter = Control.MOUSE_FILTER_STOP if right_open else Control.MOUSE_FILTER_IGNORE
+
+	if _left_drawer_btn:
+		_left_drawer_btn.text = "◀ Hide Sculpt" if left_open else "▶ Sculpt"
+	if _right_drawer_btn:
+		_right_drawer_btn.text = "Hide Stats ▶" if right_open else "◀ Stats & DNA"
