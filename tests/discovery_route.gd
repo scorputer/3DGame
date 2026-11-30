@@ -26,12 +26,13 @@ func run() -> void:
 	var world := tree.current_scene
 	checks.assert_true(WorldSaveManager.in_discovery(), "Lobby selects Discovery")
 	var rig: CreatureRig = world.get_node("Players/1")
-	rig.global_position = Vector3(-17, -0.8, 12)
-	for i in range(15):
-		var action := "move_forward" if i % 2 == 0 else "move_back"
-		Input.action_press(action)
-		await _ticks(60)
-		Input.action_release(action)
+	# Swim in open water above the rocks of this freshly seeded ocean.
+	var depth: float = world.get_node("DevonianTidalShore").basin.height_at(-17.0, 12.0)
+	rig.swim_height = 2.3
+	rig.global_position = Vector3(-17, depth + rig.swim_height, 12)
+	Input.action_press("move_forward")
+	await _ticks(16 * 60)
+	Input.action_release("move_forward")
 	world.lab_button.pressed.emit()
 	await tree.scene_changed
 	var lab := tree.current_scene

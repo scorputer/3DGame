@@ -9,7 +9,7 @@ from pathlib import Path
 
 def main():
     destination = Path(sys.argv[1]).resolve()
-    scene = {"vent": "vent_replay", "editor": "editor_replay"}.get(
+    scene = {"vent": "vent_replay", "editor": "editor_replay", "ocean": "ocean_replay"}.get(
         destination.stem, "shoreline_replay"
     )
     with tempfile.TemporaryDirectory() as directory:

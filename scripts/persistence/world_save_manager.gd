@@ -6,6 +6,7 @@ extends Node
 const WORLDS_ROOT := "user://worlds"
 const PADDLE_SWIM_SECONDS := 12.0
 
+var preview_habitat := "ocean"
 var active_world_id: String = ""
 var active_world_meta: Dictionary = {}
 var active_ruleset: EcologyRuleset = null
@@ -33,7 +34,7 @@ func list_saved_worlds() -> Array[Dictionary]:
 	return worlds
 
 
-func create_world(world_name: String, preset_path: String, seed_val: int = 0, discovery := false) -> String:
+func create_world(world_name: String, preset_path: String, seed_val: int = 0, discovery := false, habitat := "shore") -> String:
 	var clean_id := world_name.strip_edges().to_lower().replace(" ", "_")
 	if discovery:
 		# A separate namespace keeps a same-named Free Play save intact.
@@ -53,10 +54,11 @@ func create_world(world_name: String, preset_path: String, seed_val: int = 0, di
 	var actual_seed := seed_val if seed_val != 0 else randi()
 	var meta := {
 		"discovery": discovery,
+		"habitat": habitat,
 		"world_id": clean_id,
 		"world_name": world_name,
 		"seed": actual_seed,
-		"epoch": "Hadean_Devonian_Transition",
+		"epoch": "Early_Ocean" if habitat == "ocean" else "Hadean_Devonian_Transition",
 		"created_utc": Time.get_datetime_string_from_system(true),
 		"last_saved_utc": Time.get_datetime_string_from_system(true),
 		"atmosphere": {
@@ -80,6 +82,10 @@ func create_world(world_name: String, preset_path: String, seed_val: int = 0, di
 	active_world_meta = meta
 	active_ruleset = ruleset
 	return clean_id
+
+
+func in_ocean() -> bool:
+	return active_world_meta.get("habitat", "shore") == "ocean"
 
 
 func in_discovery() -> bool:

@@ -28,6 +28,8 @@ func _ensure_input_actions() -> void:
 		"social_call": KEY_C,
 		"bio_flash": KEY_F,
 		"feed": KEY_E,
+		"swim_up": KEY_R,
+		"swim_down": KEY_V,
 	}
 	for action_name in bindings.keys():
 		if not InputMap.has_action(action_name):

@@ -32,6 +32,15 @@ var integrity_hp: float = 100.0
 var hydration: float = 100.0
 var atp_stamina: float = 100.0
 var evolution_points: int = 50
+# Size is an individual's feeding history in the ocean. Sculpting never changes it.
+const ADULT_NUTRITION := 72.0
+var ocean_life := false
+var nutrition := 0.0
+var body_size := 1.0
+var swim_height := 0.40
+var depth_control := 0.0
+var water_motion := Vector3.ZERO
+
 var is_submerged: bool = true
 
 @onready var skeleton: Skeleton3D = $Skeleton3D
@@ -50,6 +59,8 @@ func _ready() -> void:
 	if active_dna == null:
 		active_dna = DNAStorage.active_player_dna if DNAStorage.active_player_dna else CreatureDNA.create_default()
 	apply_dna(active_dna)
+	if ocean_life:
+		_apply_ocean_size(_growth_scale())
 	remote_previous = global_position
 	previous_yaw = global_rotation.y
 	if camera:
@@ -58,6 +69,29 @@ func _ready() -> void:
 			touch_navigation = TouchNavigation.new()
 			touch_navigation.walking = true
 			camera.add_child(touch_navigation)
+
+
+func consume_nutrients(amount: int) -> void:
+	evolution_points += amount
+	if ocean_life:
+		nutrition = clampf(nutrition + amount, 0.0, ADULT_NUTRITION)
+
+
+func _growth_scale() -> float:
+	return lerpf(0.08, 0.48, clampf(nutrition / ADULT_NUTRITION, 0.0, 1.0))
+
+
+func _apply_ocean_size(new_size: float) -> void:
+	body_size = new_size
+	skeleton.scale = Vector3.ONE * body_size
+	var collider := $CollisionShape3D as CollisionShape3D
+	collider.scale = Vector3.ONE * body_size
+	collider.position.y = 0.45 * body_size
+	var arm := $SpringArm3D as SpringArm3D
+	arm.position.y = 0.15 + body_size
+	arm.spring_length = 1.35 + 3.6 * body_size
+	camera.near = 0.015
+	safe_margin = 0.0015
 
 
 func apply_dna(dna: CreatureDNA) -> void:
@@ -733,7 +767,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if preview_mode or driven_by_agent:
 		return
-	var body_depth := water_level_y - (global_position.y + _sample_spine_center(0.5).y)
+	if ocean_life:
+		var target_size := _growth_scale()
+		if not is_equal_approx(body_size, target_size):
+			_apply_ocean_size(move_toward(body_size, target_size, 0.12 * delta))
+	var body_depth := water_level_y - (global_position.y + _sample_spine_center(0.5).y * body_size)
 	is_submerged = body_depth > -0.12
 	if not is_multiplayer_authority():
 		var measured := (global_position - remote_previous) / maxf(delta, 0.001)
@@ -763,27 +801,38 @@ func _physics_process(delta: float) -> void:
 	else:
 		atp_stamina = minf(100.0, atp_stamina + 16.0 * delta)
 
-	velocity.x = lerpf(velocity.x, dir.x * spd, 8.0 * delta)
-	velocity.z = lerpf(velocity.z, dir.z * spd, 8.0 * delta)
-
-	if is_submerged:
-		# Hold the torso just below the surface, with drag on vertical momentum.
+	var flow := Vector3.ZERO
+	if ocean_life:
+		var maturity := clampf(nutrition / ADULT_NUTRITION, 0.0, 1.0)
+		spd *= lerpf(0.024, 0.28, maturity)
+		var seed_value := int(WorldSaveManager.active_world_meta.get("seed", 0))
+		flow = OceanWater.current(global_position, seed_value) * lerpf(1.0, 0.28, maturity)
+		var bed_y := OceanWater.bed(global_position.x, global_position.z, seed_value)
+		var height_input := clampf(depth_control + Input.get_axis("swim_down", "swim_up"), -1.0, 1.0)
+		var upper := water_level_y - bed_y - 0.2 - body_size * 0.9
+		swim_height = clampf(swim_height + height_input * delta * (0.7 + maturity), 0.22, upper)
+		var target_y := bed_y + swim_height + maturity * 0.20
+		velocity.y += (clampf((target_y - global_position.y) * 8.0, -5.0, 5.0) - velocity.y * 4.0) * delta
+	elif is_submerged:
 		velocity.y += (clampf((body_depth - 0.28) * 9.0, -8.0, 8.0) - velocity.y * 3.0) * delta
 	else:
 		velocity.y -= 9.81 * delta
 
+	velocity.x = lerpf(velocity.x, dir.x * spd + flow.x, minf(1.0, 8.0 * delta))
+	velocity.z = lerpf(velocity.z, dir.z * spd + flow.z, minf(1.0, 8.0 * delta))
 	move_and_slide()
+	water_motion = get_real_velocity() - flow
 	if powered_swim.has_connections() and body_depth > 0.0 and not is_on_floor() and dir.length_squared() > 0.01:
-		var travel := get_real_velocity()
+		var travel := water_motion
 		# Holding a direction against a rock or riding a ballistic vent impulse is not a swim stroke.
-		if absf(travel.y) < 2.0 and travel.dot(dir.normalized()) > 0.35 and Vector2(travel.x, travel.z).length() <= spd * 1.1:
+		if absf(travel.y) < 2.0 and travel.dot(dir.normalized()) > minf(0.35, spd * 0.30) and Vector2(travel.x, travel.z).length() <= spd * 1.1:
 			powered_swim.emit(delta)
 
 	if dir.length() > 0.1:
 		var target_yaw := atan2(dir.x, dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 8.0 * delta)
 
-	animate_motion(delta, get_real_velocity(), is_on_floor())
+	animate_motion(delta, water_motion / body_size, is_on_floor())
 
 	GameEventBus.vitals_updated.emit(name, integrity_hp, hydration, atp_stamina, evolution_points)
 
@@ -806,7 +855,7 @@ func animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
 		body_y = -0.065 - 0.035 * absf(sway) if has_legs else -belly_clearance + 0.018
 	if braced:
 		body_y -= 0.035
-	skeleton.position.y = lerpf(skeleton.position.y, body_y, response)
+	skeleton.position.y = lerpf(skeleton.position.y, body_y * body_size, response)
 	for part in moving_parts:
 		var node: Node3D = part.node
 		var phase: float = gait_phase + part.offset

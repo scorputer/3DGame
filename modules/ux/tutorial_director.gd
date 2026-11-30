@@ -44,6 +44,14 @@ func _configure_adaptive_steps() -> void:
 	var is_sanctuary := rules != null and rules.zero_punishment_sandbox
 	var is_darwinian := rules != null and rules.mode == EcologyRuleset.Mode.DARWINIAN_CRUCIBLE
 
+	if WorldSaveManager.in_ocean():
+		steps = [
+			{"id": "feed", "title": "First waters", "instruction": "Let the current carry you to green food. Steer with WASD or drag. R / V changes depth.", "target": 3},
+			{"id": "call", "title": "Other swimmers", "instruction": "Call with C near a forager, or explore the seafloor.", "target": 1},
+			{"id": "done", "title": "Open ocean", "instruction": "Feeding grows your body and strengthens your swimming stroke.", "target": 1},
+		]
+		_beacon.hide()
+		return
 	steps = [
 		{
 			"id": "feed",
@@ -87,7 +95,7 @@ func restart_tour() -> void:
 	step_index = 0
 	_spores_eaten = 0
 	if _beacon:
-		_beacon.visible = true
+		_beacon.visible = not WorldSaveManager.in_ocean()
 	_emit_current_step()
 
 
@@ -119,7 +127,7 @@ func _on_fed(eater: Node3D, food: String) -> void:
 
 
 func _on_geyser(_actor_id: String, _pos: Vector3, _imp: Vector3) -> void:
-	if active:
+	if active and not WorldSaveManager.in_ocean():
 		GameEventBus.world_toast.emit("Hydrothermal Slingshot! +35 ATP boost toward the shoreline!")
 	if active and _current_id() == "geyser":
 		_advance()

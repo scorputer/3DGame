@@ -5,6 +5,13 @@ extends Area3D
 @export var ep_value: int = 8
 @export var respawn_bounds: float = 24.0
 
+var ocean_patch := false
+var patch_seed := 0
+var _home := Vector3.ZERO
+var _next_bite := 0.0
+# Instances share the same low-detail geometry and materials across streamed patches.
+static var _ocean_core: Mesh
+static var _ocean_petal: Mesh
 var _mesh: Node3D = null
 var _base_y: float = 1.0
 var _t: float = 0.0
@@ -12,40 +19,65 @@ var _t: float = 0.0
 
 func _ready() -> void:
 	add_to_group("nutrient_spores")
+	_home = position
+	if ocean_patch:
+		var bites: Dictionary = WorldSaveManager.active_world_meta.get("ocean_food", {})
+		if bites.has(str(patch_seed)):
+			_shift_patch(int(bites[str(patch_seed)]))
 	_base_y = global_position.y
 	_mesh = Node3D.new()
 
 	# Inner glowing nucleus
 	var core := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.20
-	sph.height = 0.40
-	core.mesh = sph
-	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = Color(0.08, 0.48, 0.24)
-	cmat.emission_enabled = true
-	cmat.emission = Color(0.16, 0.82, 0.42)
-	cmat.emission_energy_multiplier = 0.55
-	cmat.roughness = 0.22
-	core.material_override = cmat
+	if ocean_patch and _ocean_core:
+		core.mesh = _ocean_core
+	else:
+		var sph := SphereMesh.new()
+		if ocean_patch:
+			sph.radial_segments = 10
+			sph.rings = 4
+		sph.radius = 0.20
+		sph.height = 0.40
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.08, 0.48, 0.24)
+		mat.emission_enabled = true
+		mat.emission = Color(0.16, 0.82, 0.42)
+		mat.emission_energy_multiplier = 0.55
+		mat.roughness = 0.22
+		sph.material = mat
+		core.mesh = sph
+		if ocean_patch:
+			_ocean_core = sph
+	if ocean_patch:
+		core.visibility_range_end = 18.0
 	_mesh.add_child(core)
 
 	# Outer organic ribbed spore petals / cilia ring
-	var rib_mat := StandardMaterial3D.new()
-	rib_mat.albedo_color = Color(0.32, 0.88, 0.48, 0.78)
-	rib_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rib_mat.emission_enabled = true
-	rib_mat.emission = Color(0.18, 0.72, 0.36)
-	rib_mat.emission_energy_multiplier = 0.35
-	rib_mat.roughness = 0.18
-	for i in range(4):
-		var lobe := MeshInstance3D.new()
+	var petal := _ocean_petal if ocean_patch else null
+	if not petal:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.32, 0.88, 0.48, 0.78)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.emission_enabled = true
+		mat.emission = Color(0.18, 0.72, 0.36)
+		mat.emission_energy_multiplier = 0.35
+		mat.roughness = 0.18
 		var cap := CapsuleMesh.new()
+		if ocean_patch:
+			cap.radial_segments = 8
+			cap.rings = 2
 		cap.radius = 0.075
 		cap.height = 0.58
-		lobe.mesh = cap
+		cap.material = mat
+		petal = cap
+		if ocean_patch:
+			_ocean_petal = petal
+	for i in range(4):
+		var lobe := MeshInstance3D.new()
+		lobe.mesh = petal
 		lobe.rotation_degrees = Vector3(52.0, float(i) * 45.0, 0.0)
-		lobe.material_override = rib_mat
+		if ocean_patch:
+			lobe.visibility_range_end = 18.0
 		_mesh.add_child(lobe)
 
 	add_child(_mesh)
@@ -60,17 +92,20 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_next_bite = maxf(0.0, _next_bite - delta)
 	if _mesh:
 		_mesh.position.y = sin(_t * 2.8) * 0.18
 		_mesh.rotate_y(delta * 1.4)
 
 
 func _on_body_entered(body: Node3D) -> void:
+	if _next_bite > 0.0 or is_queued_for_deletion():
+		return
 	if body is CreatureRig:
 		if body.driven_by_agent or body.preview_mode:
 			return
 		var gain := roundi(ep_value * body.active_dna.food_efficiency("spores"))
-		body.evolution_points += gain
+		body.consume_nutrients(gain)
 		body.hydration = minf(100.0, body.hydration + 8.0)
 		GameEventBus.creature_fed.emit(body.name, gain, global_position)
 	elif body is AICreatureAgent and body.paddle_carrier and body.feeding_pause <= 0.0:
@@ -78,6 +113,14 @@ func _on_body_entered(body: Node3D) -> void:
 	else:
 		return
 	GameEventBus.food_eaten.emit(body, "spores")
+	if ocean_patch:
+		_next_bite = 0.45
+		var bites: Dictionary = WorldSaveManager.active_world_meta.get("ocean_food", {})
+		var count := int(bites.get(str(patch_seed), 0)) + 1
+		bites[str(patch_seed)] = count
+		WorldSaveManager.active_world_meta["ocean_food"] = bites
+		_shift_patch(count)
+		return
 	var nx := randf_range(-respawn_bounds, respawn_bounds)
 	var nz := randf_range(-respawn_bounds, respawn_bounds)
 	var ny := DevonianTidalShore.get_terrain_height(nx, nz) + 0.85
@@ -85,3 +128,10 @@ func _on_body_entered(body: Node3D) -> void:
 		ny = maxf(-0.32, ny)
 	global_position = Vector3(nx, ny, nz)
 	_base_y = ny
+
+func _shift_patch(count: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([patch_seed, count])
+	var p := _home + Vector3(rng.randf_range(-1.8, 1.8), 0, rng.randf_range(-1.8, 1.8))
+	position = p
+	global_position.y = OceanWater.bed(global_position.x, global_position.z, int(WorldSaveManager.active_world_meta.seed)) + 0.43

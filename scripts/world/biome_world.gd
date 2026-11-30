@@ -7,6 +7,9 @@ var observed_food := ""
 var observer_lineage := ""
 var observation_left := 0.0
 var matched_swim := 0.0
+var _shoal_cell := Vector2i(2147483647, 2147483647)
+var _wandering_animals := {}
+var _animal_records := {}
 
 @onready var players_root: Node3D = $Players
 @onready var entities_root: Node3D = $WorldEntities
@@ -16,6 +19,15 @@ var matched_swim := 0.0
 
 
 func _ready() -> void:
+	if WorldSaveManager.in_ocean():
+		_configure_ocean_view()
+	else:
+		var shore_env := ($WorldEnvironment.environment as Environment).duplicate() as Environment
+		$WorldEnvironment.environment = shore_env
+		shore_env.fog_mode = Environment.FOG_MODE_DEPTH
+		shore_env.fog_depth_begin = 23.0
+		shore_env.fog_depth_end = 51.0
+		shore_env.fog_density = 1.0
 	save_button.pressed.connect(_on_save_pressed)
 	lab_button.pressed.connect(_on_open_lab_pressed)
 	var feed := $CanvasLayer/HudPanel/FeedButton as Button
@@ -41,7 +53,9 @@ func _populate_vertical_slice_entities() -> void:
 		var g := HydrothermalGeyser.new()
 		g.vent_id = "shelf_%d" % idx
 		g.phase_offset = 0.0 if idx == 1 else (idx + 1) * 2.1
-		g.position = Vector3(pt.x, DevonianTidalShore.get_terrain_height(pt.x, pt.y) - 0.1, pt.y)
+		g.position = Vector3(pt.x, $DevonianTidalShore.basin.height_at(pt.x, pt.y) - 0.1, pt.y)
+		if WorldSaveManager.in_ocean():
+			g.launch_impulse *= 0.16
 		entities_root.add_child(g)
 
 	# Spawn 18 collectible Nutrient Spores across water and shoreline
@@ -55,10 +69,19 @@ func _populate_vertical_slice_entities() -> void:
 		sp.position = Vector3(sx, DevonianTidalShore.get_terrain_height(sx, sz) + 0.85, sz)
 		if WorldSaveManager.in_discovery():
 			sp.position.y = maxf(-0.32, sp.position.y)
+		if WorldSaveManager.in_ocean():
+			var heading := OceanWater.current(Vector3(OceanWater.START.x, 0, OceanWater.START.y), int(WorldSaveManager.active_world_meta.seed)).normalized()
+			var start := Vector3(OceanWater.START.x, 0, OceanWater.START.y)
+			if i < 8:
+				sp.position = start + heading * (0.50 + 0.51 * i) + Vector3(0, 0, sin(float(i) * 0.8) * 0.10)
+			sp.position.y = $DevonianTidalShore.basin.height_at(sp.position.x, sp.position.z) + 0.45
+			sp.scale = Vector3.ONE * 0.18
+			sp.ocean_patch = true
+			sp.patch_seed = 145000 + i
 		entities_root.add_child(sp)
 
 	# Spawn 6 Emergent AI Creatures (4 Foragers, 2 Predators)
-	var records := WorldSaveManager.load_shore_animals()
+	_animal_records = WorldSaveManager.load_shore_animals()
 	for i in range(6):
 		if WorldSaveManager.in_discovery() and ("animal_%d" % i) in WorldSaveManager.active_world_meta.get("consumed_animals", []):
 			continue
@@ -77,7 +100,14 @@ func _populate_vertical_slice_entities() -> void:
 			ai.forage_site = ai.position
 			# Stable mantle colors let a player recognize these individuals across visits.
 			ai.mantle_color = Color("#769ba4") if i == 1 else Color("#54978a")
-		var record = records.get(str(ai.name), {})
+		if WorldSaveManager.in_ocean():
+			ai.ocean_size = 0.16 + 0.045 * i
+			ai.scale = Vector3.ONE * ai.ocean_size
+			ai.cruise_speed *= ai.ocean_size
+			ai.position.y = $DevonianTidalShore.basin.height_at(ai.position.x, ai.position.z) + 0.48
+			if ai.forage_site.is_finite():
+				ai.forage_site = ai.position
+		var record = _animal_records.get(str(ai.name), {})
 		if record is Dictionary:
 			if record.get("memory") is Dictionary:
 				ai.vent_memory = record.memory.duplicate()
@@ -95,9 +125,16 @@ func _spawn_peer_creature(peer_id: int) -> void:
 	var rig := CREATURE_SCENE.instantiate() as CreatureRig
 	rig.name = str(peer_id)
 	var saved := WorldSaveManager.load_player_state("peer_%d" % peer_id)
+	rig.ocean_life = WorldSaveManager.in_ocean()
+	if rig.ocean_life:
+		rig.nutrition = clampf(saved.get("nutrition", 0.0), 0.0, CreatureRig.ADULT_NUTRITION)
+		rig.swim_height = float(saved.get("swim_height", 0.40))
 	if saved.has("pos"):
 		var p: Array = saved["pos"]
 		rig.position = Vector3(p[0], p[1], p[2])
+	elif rig.ocean_life:
+		var start := OceanWater.START
+		rig.position = Vector3(start.x, $DevonianTidalShore.basin.height_at(start.x, start.y) + rig.swim_height, start.y)
 	else:
 		rig.position = Vector3(-6.0 + randf_range(-2.0, 2.0), 0.6, randf_range(-3.0, 3.0))
 
@@ -108,7 +145,13 @@ func _spawn_peer_creature(peer_id: int) -> void:
 	elif saved.has("dna"):
 		rig.active_dna = CreatureDNA.from_dict(saved["dna"])
 
+	if rig.ocean_life:
+		var spawn_points: Array[Vector3] = [rig.position]
+		$DevonianTidalShore.basin.follow(spawn_points)
 	players_root.add_child(rig, true)
+	if rig.ocean_life and not WorldSaveManager.in_discovery():
+		rig.evolution_points = int(saved.get("ep", rig.evolution_points))
+		rig.hydration = float(saved.get("hydration", rig.hydration))
 	if peer_id == 1 and WorldSaveManager.in_discovery():
 		WorldSaveManager.register_lineage(rig.active_dna)
 		rig.evolution_points = int(saved.get("ep", rig.evolution_points))
@@ -135,7 +178,7 @@ func _on_peers_changed(_peers: Array) -> void:
 
 
 func _on_open_lab_pressed() -> void:
-	if WorldSaveManager.in_discovery():
+	if WorldSaveManager.in_discovery() or WorldSaveManager.in_ocean():
 		_on_save_pressed()
 		var player := players_root.get_node_or_null("1") as CreatureRig
 		if player:
@@ -144,17 +187,17 @@ func _on_open_lab_pressed() -> void:
 
 
 func _on_save_pressed() -> void:
-	var records := {}
 	for animal in entities_root.get_children():
-		if animal is AICreatureAgent:
-			var p: Vector3 = animal.position
-			records[str(animal.name)] = {"position": [p.x, p.y, p.z], "memory": animal.vent_memory}
-	WorldSaveManager.save_shore_animals(records)
+		if animal is AICreatureAgent and not animal.is_queued_for_deletion():
+			_remember_animal(animal)
+	WorldSaveManager.save_shore_animals(_animal_records)
 	for child in players_root.get_children():
 		if child is CreatureRig:
 			WorldSaveManager.save_player_state("peer_" + child.name, {
 				"pos": [child.global_position.x, child.global_position.y, child.global_position.z],
 				"ep": child.evolution_points,
+				"nutrition": child.nutrition,
+				"swim_height": child.swim_height,
 				"hydration": child.hydration,
 				"dna": child.active_dna.to_dict() if child.active_dna else {},
 			})
@@ -164,6 +207,8 @@ func _on_save_pressed() -> void:
 func _refresh_hud(extra: String = "") -> void:
 	var w_name: String = WorldSaveManager.active_world_meta.get("world_name", "Devonian World")
 	var eco_name: String = WorldSaveManager.active_ruleset.display_name if WorldSaveManager.active_ruleset else "Balanced"
+	if WorldSaveManager.in_ocean():
+		eco_name = "Early Ocean · " + eco_name
 	var peer_cnt := maxi(1, NetworkManager.connected_peers.size())
 	if WorldSaveManager.in_discovery():
 		eco_name = "Discovery · " + eco_name
@@ -172,6 +217,13 @@ func _refresh_hud(extra: String = "") -> void:
 
 func _physics_process(delta: float) -> void:
 	observation_left = maxf(0.0, observation_left - delta)
+	if WorldSaveManager.in_ocean():
+		var player := players_root.get_node_or_null("1") as CreatureRig
+		if player:
+			var current_cell := OceanBasin.cell(player.position)
+			if current_cell != _shoal_cell:
+				_shoal_cell = current_cell
+				_stream_foragers(current_cell)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -183,7 +235,7 @@ func _can_see(player: CreatureRig, animal: AICreatureAgent, radius: float) -> bo
 	if animal.is_queued_for_deletion() or player.global_position.distance_squared_to(animal.global_position) > radius * radius:
 		return false
 	var eyes := Vector3.UP * 0.75
-	var ray := PhysicsRayQueryParameters3D.create(player.global_position + eyes, animal.global_position + eyes, 1, [player.get_rid(), animal.get_rid()])
+	var ray := PhysicsRayQueryParameters3D.create(player.global_position + eyes * player.body_size, animal.global_position + eyes * animal.ocean_size, 1, [player.get_rid(), animal.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
@@ -224,13 +276,13 @@ func _feed_on_animal() -> void:
 		return
 	var prey: AICreatureAgent = null
 	for animal: AICreatureAgent in get_tree().get_nodes_in_group("shore_animals"):
-		if _can_see(player, animal, 2.0) and (not prey or player.position.distance_squared_to(animal.position) < player.position.distance_squared_to(prey.position)):
+		if _can_see(player, animal, (player.body_size + animal.ocean_size) if player.ocean_life else 2.0) and (not prey or player.position.distance_squared_to(animal.position) < player.position.distance_squared_to(prey.position)):
 			prey = animal
 	if not prey:
 		GameEventBus.world_toast.emit("Move within biting distance to feed.")
 		return
 	var tissue_gain := roundi(18.0 * player.active_dna.food_efficiency("tissue"))
-	player.evolution_points += tissue_gain
+	player.consume_nutrients(tissue_gain)
 	var consumed: Array = WorldSaveManager.active_world_meta.get("consumed_animals", [])
 	consumed.append(str(prey.name))
 	WorldSaveManager.active_world_meta["consumed_animals"] = consumed
@@ -242,3 +294,81 @@ func _feed_on_animal() -> void:
 	GameEventBus.world_toast.emit("Animal tissue · +%d EP" % tissue_gain)
 	if carried and not WorldSaveManager.part_available("paddle_fin", player.active_dna):
 		WorldSaveManager.unlock_paddle(player.active_dna, "Dietary DNA")
+
+func _configure_ocean_view() -> void:
+	var env := ($WorldEnvironment.environment as Environment).duplicate() as Environment
+	$WorldEnvironment.environment = env
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#387583")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#a4d9d5")
+	env.ambient_light_energy = 0.80
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 2.0
+	env.fog_depth_end = 34.0
+	env.fog_density = 1.0
+	env.fog_light_color = env.background_color
+	env.fog_light_energy = 1.0
+	env.fog_sky_affect = 1.0
+	for up in [true, false]:
+		var button := Button.new()
+		button.text = "↑" if up else "↓"
+		button.focus_mode = Control.FOCUS_NONE
+		button.tooltip_text = "Ascend (R)" if up else "Descend (V)"
+		button.accessibility_name = button.tooltip_text
+		button.custom_minimum_size = Vector2(44, 34)
+		$CanvasLayer/HudPanel.add_child(button)
+		button.button_down.connect(_set_depth.bind(1.0 if up else -1.0))
+		button.button_up.connect(_set_depth.bind(0.0))
+
+
+func _set_depth(amount: float) -> void:
+	var rig := players_root.get_node_or_null("1") as CreatureRig
+	if rig:
+		rig.depth_control = amount
+
+func _remember_animal(animal: AICreatureAgent) -> void:
+	var p := animal.position
+	_animal_records[str(animal.name)] = {"position": [p.x, p.y, p.z], "memory": animal.vent_memory.duplicate()}
+
+
+func _stream_foragers(center: Vector2i) -> void:
+	var keep := {}
+	var seed_value := int(WorldSaveManager.active_world_meta.seed)
+	for z in range(center.y - 1, center.y + 2):
+		for x in range(center.x - 1, center.x + 2):
+			var key := Vector2i(x, z)
+			if maxi(absi(x), absi(z)) <= 1 or posmod(x + 2 * z + seed_value, 4) != 0:
+				continue
+			var tag := "ocean_forager_%d_%d" % [x, z]
+			if tag in WorldSaveManager.active_world_meta.get("consumed_animals", []):
+				continue
+			keep[key] = true
+			if _wandering_animals.has(key):
+				continue
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([seed_value, x, z, "forager"])
+			var wx := (x + rng.randf_range(0.2, 0.8)) * OceanBasin.TILE
+			var wz := (z + rng.randf_range(0.2, 0.8)) * OceanBasin.TILE
+			var animal := AICreatureAgent.new()
+			animal.name = tag
+			animal.ocean_size = rng.randf_range(0.15, 0.38)
+			animal.scale = Vector3.ONE * animal.ocean_size
+			animal.cruise_speed *= animal.ocean_size
+			animal.paddle_carrier = rng.randf() < 0.45
+			animal.position = Vector3(wx, OceanWater.bed(wx, wz, seed_value) + 0.46, wz)
+			animal.forage_site = animal.position
+			var record: Dictionary = _animal_records.get(tag, {})
+			if record.has("position"):
+				var p: Array = record.position
+				animal.position = Vector3(p[0], p[1], p[2])
+				animal.vent_memory = record.get("memory", {}).duplicate()
+			entities_root.add_child(animal)
+			_wandering_animals[key] = animal
+	for key in _wandering_animals.keys():
+		if not keep.has(key):
+			var animal = _wandering_animals[key]
+			if is_instance_valid(animal) and not animal.is_queued_for_deletion():
+				_remember_animal(animal)
+				animal.queue_free()
+			_wandering_animals.erase(key)

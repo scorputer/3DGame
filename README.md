@@ -14,6 +14,21 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Social Call, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
 
+## Early Ocean
+
+Choose **Early Ocean** in the lobby and press **Play or Resume Discovery (Solo)**.
+A new name starts a seeded, fully submerged basin. A saved name resumes its
+original habitat. The Lab preview also uses the selected starting habitat.
+Choose **Devonian Shore** for the amphibious terrain.
+
+The hatchling starts in a current that leads through a small feeding patch.
+WASD or a one-finger drag steers. Hold **R** or **V**, or the on-screen arrows,
+to rise or descend. Collecting food increases physical size, swimming speed and
+resistance to drift. **Save World** stores growth and depth along with position
+and DNA. Swim away from the opening to find more seafloor, food and foragers.
+The basin's rounded basalt outcrops and fine sediment are an early-ocean art
+direction. Growth and current response use gameplay scales.
+
 ## Automated QA
 
 Run `python tools/verify_qa.py` from the project directory with Godot 4.7.2 on

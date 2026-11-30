@@ -24,6 +24,7 @@ var social_bond_timer: float = 0.0
 var stun_timer: float = 0.0
 var _wander_dir: Vector3 = Vector3.FORWARD
 var _rig_visual: CreatureRig = null
+var ocean_size := 1.0
 var paddle_carrier := false
 var feeding_pause := 0.0
 
@@ -108,6 +109,10 @@ func _physics_process(delta: float) -> void:
 
 	if nearest_player:
 		var dist := global_position.distance_to(nearest_player.global_position)
+		if dist > 44.0:
+			# The seafloor near a distant animal can be unloaded while it sleeps.
+			velocity = Vector3.ZERO
+			return
 		if social_bond_timer > 0.0:
 			state = AIState.SOCIAL_ORBIT
 		elif role == "predator" and not is_sanctuary and dist < 11.0:
@@ -163,25 +168,32 @@ func _physics_process(delta: float) -> void:
 		desired_vel = Vector3.ZERO
 
 	launch_seconds = maxf(0.0, launch_seconds - delta)
+	var ocean_flow := Vector3.ZERO
+	if ocean_size < 1.0:
+		ocean_flow = OceanWater.current(global_position, int(WorldSaveManager.active_world_meta.seed)) * (1.0 - ocean_size)
+		desired_vel += ocean_flow
 	var steering := 1.0 - exp(-delta * (0.7 if launch_seconds > 0.0 else 4.0))
 	velocity.x = lerpf(velocity.x, desired_vel.x, steering)
 	velocity.z = lerpf(velocity.z, desired_vel.z, steering)
 	var depth := _rig_visual.water_level_y - (global_position.y + _rig_visual._sample_spine_center(0.5).y)
 	_rig_visual.is_submerged = depth > -0.12
-	if _rig_visual.is_submerged:
+	if ocean_size < 1.0:
+		var target_y := OceanWater.bed(global_position.x, global_position.z, int(WorldSaveManager.active_world_meta.seed)) + 0.46
+		velocity.y += (clampf((target_y - global_position.y) * 8.0, -5.0, 5.0) - 4.0 * velocity.y) * delta
+	elif _rig_visual.is_submerged:
 		velocity.y += (clampf((depth - 0.28) * 9.0, -8.0, 8.0) - velocity.y * 3.0) * delta
 	else:
 		velocity.y -= 9.81 * delta
 	move_and_slide()
 	if Vector2(velocity.x, velocity.z).length() > 0.25:
 		rotation.y = lerp_angle(rotation.y, atan2(velocity.x, velocity.z), 1.0 - exp(-6.0 * delta))
-	_rig_visual.animate_motion(delta, get_real_velocity(), is_on_floor())
+	_rig_visual.animate_motion(delta, (get_real_velocity() - ocean_flow) / ocean_size, is_on_floor())
 
 
 func perceives(point: Vector3, radius: float, target: CollisionObject3D = null) -> bool:
 	if stun_timer > 0.0:
 		return false
-	var eye := global_position + Vector3.UP * 0.75
+	var eye := global_position + Vector3.UP * 0.75 * ocean_size
 	if eye.distance_squared_to(point) > radius * radius:
 		return false
 	var excluded: Array[RID] = [get_rid()]

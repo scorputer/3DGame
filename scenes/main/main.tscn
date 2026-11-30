@@ -29,7 +29,7 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="CenterContainer/PanelContainer/VBox"]
 layout_mode = 2
-text = "LUCA: Genesis to Cosmos — v1.0.1-alpha (Godot 4.7.2)"
+text = "LUCA: Genesis to Cosmos — v1.0.7-alpha (Godot 4.7.2)"
 horizontal_alignment = 1
 
 [node name="SculptLabButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
@@ -42,6 +42,10 @@ placeholder_text = "World Name (e.g. Devonian_Sanctuary)"
 
 [node name="PresetOption" type="OptionButton" parent="CenterContainer/PanelContainer/VBox"]
 layout_mode = 2
+
+[node name="Habitat" type="OptionButton" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+tooltip_text = "Starting habitat for a new solo world"
 
 [node name="DiscoveryButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
 layout_mode = 2

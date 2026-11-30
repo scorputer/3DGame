@@ -320,7 +320,10 @@ func _on_spawn_world_pressed() -> void:
 		state["dna"] = working_dna.to_dict()
 		WorldSaveManager.save_player_state("peer_1", state)
 	if WorldSaveManager.active_world_id.is_empty():
-		WorldSaveManager.create_world("Lab_Preview_World", PREVIEW_RULES.resource_path)
+		var habitat := WorldSaveManager.preview_habitat
+		var title := "Ocean Lab Preview" if habitat == "ocean" else "Lab_Preview_World"
+		if not WorldSaveManager.load_world(title.to_lower().replace(" ", "_")):
+			WorldSaveManager.create_world(title, PREVIEW_RULES.resource_path, 0, false, habitat)
 	get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
 
 
