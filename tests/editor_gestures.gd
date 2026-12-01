@@ -91,6 +91,27 @@ func _run() -> void:
 			axes += 1
 	checks.assert_eq(axes, 2, "Corner stretches two axes")
 	checks.assert_eq(stretch, CreatureDNA.part_stretch(lab.working_dna.parts[index + 1]), "Mirrored partner follows corner")
+	lab._update_box()
+	var arrow: Vector2 = lab._box.arrow_position(Vector2.RIGHT) + Vector2(10, 0)
+	var previous := stretch
+	_touch(arrow, true)
+	_drag(arrow, arrow + Vector2(24, 0))
+	_touch(arrow + Vector2(24, 0), false)
+	stretch = CreatureDNA.part_stretch(lab.working_dna.parts[index])
+	axes = 0
+	for axis in range(3):
+		if stretch[axis] > previous[axis] + 0.02:
+			axes += 1
+	checks.assert_eq(axes, 1, "Grabbing outside the arrow badge stretches exactly one axis")
+	checks.assert_eq(stretch, CreatureDNA.part_stretch(lab.working_dna.parts[index + 1]), "Partner follows the resize arrow")
+	lab._update_box()
+	arrow = lab._box.arrow_position(Vector2.DOWN)
+	_touch(arrow, true)
+	_drag(arrow, arrow - Vector2(0, 20))
+	_drag(arrow - Vector2(0, 20), arrow)
+	_touch(arrow, false)
+	checks.assert_eq(CreatureDNA.part_stretch(lab.working_dna.parts[index]), stretch, "Returning to the original pointer position restores the original dimensions")
+	lab._update_box()
 	var handle: Vector2 = lab._box.turn_handle()
 	var center: Vector2 = lab._box.bounds.get_center()
 	end = center + (handle - center).rotated(0.52)

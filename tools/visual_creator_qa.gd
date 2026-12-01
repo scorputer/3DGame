@@ -181,8 +181,8 @@ func _run_visual_controls_suite() -> void:
 	]
 	for p in presets:
 		_lab._on_skin_selected(int(p.get("skin", 1)))
-		_lab.working_dna.segment_radii = p.get("radii", [])
 		_lab._on_joints_changed(float(p.get("segs", 6)))
+		_lab.working_dna.segment_radii = p.get("radii", [])
 		_lab._on_length_changed(float(p.get("len", 1.0)))
 		_lab._on_arch_changed(float(p.get("arch", 0.0)))
 		_lab._on_girth_changed(float(p.get("girth", 1.0)))

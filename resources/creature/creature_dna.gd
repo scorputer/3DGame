@@ -71,6 +71,8 @@ const SKIN_CATALOG := {
 @export_range(0.4, 2.2) var body_girth_scale: float = 1.0
 ## Optional per-segment radius multipliers (0.35..2.5) for sculpted heads, waists, and tails
 @export var segment_radii: Array = []
+## X/Y bend the cross-section. Z is longitudinal displacement as a fraction of body length.
+@export var segment_offsets := PackedVector3Array()
 ## Array of Dictionaries: {part_id, bone_name, offset: [x,y,z], rot_deg: [x,y,z], scale: float, side: int}
 @export var parts: Array = []
 
@@ -188,6 +190,53 @@ func get_segment_radius_mult(t: float) -> float:
 	return lerpf(r0, r1, frac)
 
 
+func segment_offset(index: int) -> Vector3:
+	return segment_offsets[index] if index >= 0 and index < segment_offsets.size() else Vector3.ZERO
+
+
+func spine_offset(t: float) -> Vector3:
+	if segment_offsets.is_empty():
+		return Vector3.ZERO
+	var last := spine_segment_count - 1
+	var station := clampf(t, 0.0, 1.0) * last
+	var i := mini(floori(station), last - 1)
+	var f := station - i
+	var a := segment_offset(i)
+	var b := segment_offset(i + 1)
+	var bend := a.cubic_interpolate(b, segment_offset(maxi(0, i - 1)), segment_offset(mini(last, i + 2)), f)
+	# Linear longitudinal interpolation keeps stations ordered for picking and UVs.
+	bend.z = lerpf(a.z, b.z, f)
+	return bend
+
+
+func set_segment_offset(index: int, value: Vector3) -> void:
+	if index < 0 or index >= spine_segment_count or not value.is_finite():
+		return
+	segment_offsets.resize(spine_segment_count)
+	var step := 1.0 / (spine_segment_count - 1)
+	var upper := segment_offset(index - 1).z + 0.85 * step if index > 0 else 0.35
+	var lower := segment_offset(index + 1).z - 0.85 * step if index < spine_segment_count - 1 else -0.35
+	segment_offsets[index] = Vector3(clampf(value.x, -1.5, 1.5), clampf(value.y, -1.5, 1.5),
+		clampf(value.z, lower, upper)).snappedf(0.0001)
+
+
+func resample_segments(count: int) -> void:
+	count = clampi(count, MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	if count == spine_segment_count:
+		return
+	var radii := []
+	var offsets := PackedVector3Array()
+	for i in range(count):
+		var t := float(i) / (count - 1)
+		if not segment_radii.is_empty():
+			radii.append(snappedf(get_segment_radius_mult(t), 0.01))
+		if not segment_offsets.is_empty():
+			offsets.append(spine_offset(t).snappedf(0.0001))
+	spine_segment_count = count
+	segment_radii = radii
+	segment_offsets = offsets
+
+
 static func part_stretch(part: Dictionary) -> Vector3:
 	var axes = part.get("stretch", [])
 	var result := Vector3.ONE
@@ -232,7 +281,7 @@ func _canonical_parts() -> Array:
 
 
 func to_canonical_dict() -> Dictionary:
-	return {
+	var result := {
 		"dna_version": int(dna_version),
 		"species_name": str(species_name),
 		"creator_id": str(creator_id),
@@ -248,6 +297,16 @@ func to_canonical_dict() -> Dictionary:
 		"biolum_color_hex": str(biolum_color_hex),
 		"parts": _canonical_parts(),
 	}
+
+	# Keep existing hashes for creatures with a neutral spine.
+	var offsets := []
+	var bent := false
+	for value in segment_offsets:
+		offsets.append([value.x, value.y, value.z])
+		bent = bent or not value.is_zero_approx()
+	if bent:
+		result["segment_offsets"] = offsets
+	return result
 
 
 func recompute_hash() -> String:
@@ -280,6 +339,23 @@ static func from_dict(d: Dictionary) -> CreatureDNA:
 	dna.spine_length_scale = clampf(float(d.get("spine_length_scale", 1.0)), 0.5, 2.5)
 	dna.spine_arch = clampf(float(d.get("spine_arch", 0.0)), -0.45, 0.45)
 	dna.body_girth_scale = clampf(float(d.get("body_girth_scale", 1.0)), 0.4, 2.2)
+	var raw_offsets = d.get("segment_offsets", [])
+	if raw_offsets is Array and not raw_offsets.is_empty():
+		var count := dna.spine_segment_count
+		dna.segment_offsets.resize(count)
+		var previous := -0.35
+		for i in range(count):
+			var entry = raw_offsets[i] if i < raw_offsets.size() else []
+			var v := Vector3.ZERO
+			if entry is Array and entry.size() == 3 and entry.all(func(n): return n is float or n is int):
+				v = Vector3(float(entry[0]), float(entry[1]), float(entry[2]))
+				if not v.is_finite():
+					v = Vector3.ZERO
+			var t := float(i) / (count - 1)
+			var gap := 0.15 / (count - 1)
+			var station := clampf(t - v.z, previous + (gap if i > 0 else 0.0), 1.35 - (count - 1 - i) * gap)
+			dna.segment_offsets[i] = Vector3(clampf(v.x, -1.5, 1.5), clampf(v.y, -1.5, 1.5), t - station).snappedf(0.0001)
+			previous = station
 	var raw_radii = d.get("segment_radii", [])
 	dna.segment_radii = raw_radii.duplicate(true) if typeof(raw_radii) == TYPE_ARRAY else []
 	dna.skin_archetype = str(d.get("skin_archetype", "scales"))

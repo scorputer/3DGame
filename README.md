@@ -99,10 +99,17 @@ added ATP per second of sprinting under the world's rules, and biomechanical
 modifiers. Mirror new placements applies to every part option. It creates two
 linked parts off-center or one on the midline. Existing pairs stay linked when
 the toggle changes. Double-click, double-tap, or hold a placed part to show its
-outline. Drag inside to move the socket along the torso. Drag an edge to
-stretch one axis, or a corner to stretch two. Drag the circle above the box
-to rotate. The selected part's inspector also has six axis sliders and a
-reset. Tap empty space to clear the selection. Undo removes the last placement together with
+outline. Drag inside to move the socket. Grab a mint arrow and pull outward to
+stretch one axis or inward to shrink it. A corner changes two axes together.
+Grab the gold circular arrow and sweep around the center dot to twist the part.
+Its inspector also has six axis sliders and a reset.
+
+Tap bare torso skin or choose **Sculpt torso** to reveal the spine. Drag a dot
+to bend the body in the current viewing plane. Pull the selected section's gold
+arrow out or in to change its thickness. **Side view** separates the dots in
+profile. Orbit to bend from another angle, or use the inspector arrows to select
+closely spaced segments. **Reset segment** restores only the selected section.
+Tap empty space to clear the selection. Undo removes the last placement together with
 its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or
 skin retains the placement. The Lab holds the creature still for precise placement. In the world, legs alternate between planted and swinging phases, fins stroke in water, and skin-covered parts inherit the torso texture.

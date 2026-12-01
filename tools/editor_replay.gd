@@ -93,8 +93,9 @@ func _run() -> void:
 		printerr("Editor replay did not select a part")
 		get_tree().quit(1)
 		return
-	var corner: Vector2 = lab._box.bounds.end
-	await _drag(corner, corner + Vector2(36, 30))
+	var arrow: Vector2 = lab._box.arrow_position(Vector2.RIGHT)
+	await _frames(18)
+	await _drag(arrow, arrow + Vector2(33, 0))
 	var knob: Vector2 = lab._box.turn_handle()
 	var center: Vector2 = lab._box.bounds.get_center()
 	await _drag(knob, center + (knob - center).rotated(-0.50))
@@ -104,7 +105,31 @@ func _run() -> void:
 		get_viewport().get_texture().get_image().save_png(output.path_join("part-box.png"))
 	var part: Dictionary = lab.working_dna.parts[index]
 	var passed := not CreatureDNA.part_stretch(part).is_equal_approx(Vector3.ONE) and part.has("rot_deg")
-	await _frames(16)
+	await _frames(20)
+	var scroll: ScrollContainer = lab._torso_button.get_parent().get_parent()
+	scroll.ensure_control_visible(lab._torso_button)
+	await _frames(3)
+	await _tap(lab._torso_button.get_global_rect().get_center())
+	if not lab._spine.visible:
+		printerr("Torso controls did not open")
+		get_tree().quit(1)
+		return
+	var side: Button = lab._segment_panel.find_child("SideView", true, false)
+	await _tap(side.get_global_rect().get_center())
+	await _frames(12)
+	var middle: Vector2 = lab._spine.points[1]
+	await _drag(middle, middle + Vector2(0, -38))
+	var next: Vector2 = lab._spine.points[2]
+	await _drag(next, next + Vector2(0, 22))
+	var thickness: Vector2 = lab._spine.radius_handle
+	await _drag(thickness, thickness + lab._spine.radius_direction * 23)
+	var dna: CreatureDNA = lab.working_dna
+	passed = passed and dna.segment_offset(1).y > 0 and dna.segment_offset(2).y < 0
+	passed = passed and dna.get_segment_radius_mult(2.0 / 3.0) > 1.05
+	if not output.is_empty():
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(output.path_join("torso-sculpt.png"))
+	await _frames(30)
 	lab.queue_free()
 	await TestSuiteBase.drain_audio(get_tree())
 	print("=== EDITOR REPLAY: %s ===" % ("PASS" if passed else "FAIL"))

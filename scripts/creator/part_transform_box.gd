@@ -3,6 +3,8 @@ extends Control
 const HANDLES := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1),
 	Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
 
+const Handles := preload("res://scripts/creator/spine_sculpt_handles.gd")
+const EDGES := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
 var bounds := Rect2()
 var partner := Rect2()
 
@@ -30,9 +32,18 @@ func projected_bounds(part: Node3D, camera: Camera3D) -> Rect2:
 	return Rect2(result.get_center() - extent * 0.5, extent)
 
 
+func arrow_position(handle: Vector2) -> Vector2:
+	return bounds.get_center() + handle * (bounds.size * 0.5 + Vector2(19, 19))
+
+
 func handle_at(point: Vector2, radius: float) -> Vector2:
 	var nearest := radius
 	var hit := Vector2.ZERO
+	for edge: Vector2 in EDGES:
+		var distance := point.distance_to(arrow_position(edge))
+		if distance <= nearest:
+			nearest = distance
+			hit = edge
 	for handle: Vector2 in HANDLES:
 		var distance := point.distance_to(bounds.get_center() + handle * bounds.size * 0.5)
 		if distance <= nearest:
@@ -50,7 +61,7 @@ func handle_at(point: Vector2, radius: float) -> Vector2:
 
 
 func turn_handle() -> Vector2:
-	return Vector2(bounds.get_center().x, bounds.position.y - 25.0)
+	return bounds.position + Vector2(bounds.size.x + 18.0, -24.0)
 
 
 func screen_axes(part: Node3D, camera: Camera3D) -> Vector2i:
@@ -79,11 +90,19 @@ func _draw() -> void:
 		draw_rect(partner, Color("#8ce6d591"), false, 1.0, true)
 	draw_rect(bounds.grow(1), Color("#153139"), false, 3.0, true)
 	draw_rect(bounds, Color("#c5fff1"), false, 1.5, true)
+	var center := bounds.get_center()
 	var turn := turn_handle()
-	draw_line(turn + Vector2.DOWN * 6.0, Vector2(turn.x, bounds.position.y), Color("#c5fff1"), 1.5, true)
-	draw_circle(turn, 6.0, Color("#153139"))
-	draw_arc(turn, 6.0, 0.0, TAU, 28, Color("#c5fff1"), 2.0, true)
-	for handle: Vector2 in HANDLES:
-		var center := bounds.get_center() + handle * bounds.size * 0.5
-		draw_rect(Rect2(center - Vector2(4, 4), Vector2(8, 8)), Color("#e5fff6"))
-		draw_rect(Rect2(center - Vector2(4, 4), Vector2(8, 8)), Color("#315757"), false, 1)
+	var gold := Handles.GOLD
+	draw_line(bounds.position + Vector2(bounds.size.x, 0), turn, gold, 1.6, true)
+	draw_circle(center, 4.5, Handles.INK, true, -1, true)
+	draw_circle(center, 2.6, gold, true, -1, true)
+	draw_circle(turn, 17.0, Handles.INK, true, -1, true)
+	draw_arc(turn, 17.0, 0, TAU, 40, gold, 1.5, true)
+	draw_circle(turn, 2.8, gold, true, -1, true)
+	draw_arc(turn, 9.5, -1.1, 4.25, 32, gold, 2.3, true)
+	var tip := turn + Vector2.from_angle(4.25) * 9.5
+	draw_polyline(PackedVector2Array([tip + Vector2(-5, 0), tip, tip + Vector2(-1, 5)]), gold, 2.3, true)
+	for handle: Vector2 in EDGES:
+		Handles.draw_arrow(self, arrow_position(handle), handle, Handles.MINT)
+	for handle: Vector2 in HANDLES.slice(0, 4):
+		draw_circle(center + handle * bounds.size * 0.5, 3.0, Handles.MINT, true, -1, true)

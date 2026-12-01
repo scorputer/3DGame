@@ -130,7 +130,8 @@ def main():
     extra_gates = []
     for scene, marker in (("creature_framing", "FRAMING"),
                           ("ocean_encounters", "OCEAN ENCOUNTERS"),
-                          ("first_swim", "FIRST SWIM")):
+                          ("first_swim", "FIRST SWIM"),
+                          ("torso_sculpt", "TORSO SCULPT")):
         extra_gates.append(run(
             scene, [GODOT, "--headless", "--fixed-fps", "60",
                     f"res://tests/{scene}.tscn"],
@@ -161,6 +162,9 @@ def main():
                 timeout=735 if replay == "vent" else 375,
             )
             passed = passed and recorded and clip.is_file() and clip.stat().st_size > 0
+            if replay == "editor":
+                passed = passed and all((output / name).is_file() for name in
+                                        ("part-box.png", "torso-sculpt.png"))
     missing = missing_captures(output)
     for path in missing:
         print(f"Missing required capture: {path}", file=sys.stderr)

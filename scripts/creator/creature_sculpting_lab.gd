@@ -36,11 +36,10 @@ var _box_handle := Vector2.ZERO
 var _box_start_size := Vector2.ONE
 var _box_start_stretch := Vector3.ONE
 var _box_axes := Vector2i(0, 1)
-var _turn_axis := 2
-var _turn_sign := 1.0
+var _turn_axis := Vector3.BACK
+var _turn_basis := Basis.IDENTITY
 var _turn_start := 0.0
 var _turn_center := Vector2.ZERO
-var _turn_degrees := 0.0
 var _edit_backup: Array = []
 var _changed_by_drag := false
 var _under_box := -1
@@ -59,8 +58,19 @@ var _part_scale_slider: HSlider = null
 var _part_tint := ""
 var _part_color_picker: ColorPickerButton = null
 var _joint_radius_slider: HSlider = null
-var _joint_handles_root: Node3D = null
-var _show_handles_check: CheckButton = null
+var _spine := preload("res://scripts/creator/spine_sculpt_handles.gd").new()
+var _torso_button := Button.new()
+var _segment_panel := VBoxContainer.new()
+var _segment_readout := Label.new()
+var _sculpt_depth := 0.0
+var _offset_backup := PackedVector3Array()
+var _radii_backup: Array = []
+var _start_offset := Vector3.ZERO
+var _start_radius := 1.0
+var _radius_reference := 1.0
+var _radius_direction := Vector2.UP
+var _shape_dirty := false
+var _exporting_card := false
 
 
 func _ready() -> void:
@@ -111,6 +121,7 @@ func _ready() -> void:
 	palette.colors.reparent(right)
 	right.move_child(palette.colors, 1)
 	_build_part_transform_controls(right)
+	_build_segment_controls(right)
 	var totals := Button.new()
 	totals.text = "Creature totals"
 	totals.toggle_mode = true
@@ -165,18 +176,10 @@ func _ready() -> void:
 	$CanvasLayer.add_child(_box)
 	$CanvasLayer.move_child(_box, 0)
 	_build_advanced_sculpt_controls()
-	_joint_handles_root = Node3D.new()
-	_joint_handles_root.name = "JointHandles"
-	turntable.add_child(_joint_handles_root)
-	var parent_node := get_parent()
-	var is_qa_capture := false
-	if parent_node:
-		var p_name := parent_node.name.to_lower()
-		var p_script: Script = parent_node.get_script()
-		var p_path := p_script.resource_path.to_lower() if p_script else ""
-		is_qa_capture = ("visual_creator_qa" in p_name) or ("visualcreatorqa" in p_name) or ("visual_creator_qa" in p_path)
-	set_joint_handles_visible(not is_qa_capture)
-	_apply_and_refresh("Choose a category. Double-click or hold a placed part to edit.")
+	$CanvasLayer.add_child(_spine)
+	$CanvasLayer.move_child(_spine, 0)
+	set_joint_handles_visible(false)
+	_apply_and_refresh("Tap the torso to sculpt its segments. Double-click or hold a part to edit it.")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -184,17 +187,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_orbit_dragging = false
 		return
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+		if _spine.visible and event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			_adjust_selected_joint_radius(0.08)
 			return
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+		elif _spine.visible and event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			_adjust_selected_joint_radius(-0.08)
 			return
 		elif event.button_index == MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				if _try_pick_joint_handle(event.position):
-					return
-
 			_orbit_dragging = event.pressed
 			_last_mouse_pos = event.position
 	elif event is InputEventMouseMotion and _orbit_dragging:
@@ -242,7 +241,9 @@ func _on_length_changed(val: float) -> void:
 
 
 func _on_joints_changed(val: float) -> void:
-	working_dna.spine_segment_count = int(val)
+	var relative := float(_selected_joint_idx) / (working_dna.spine_segment_count - 1)
+	working_dna.resample_segments(roundi(val))
+	_selected_joint_idx = roundi(relative * (working_dna.spine_segment_count - 1))
 	_apply_and_refresh("Spine joints: %d" % int(val))
 
 
@@ -276,14 +277,17 @@ func _on_export_json_pressed() -> void:
 
 
 func _on_export_png_card_pressed() -> void:
-	var prev_handles_vis := _joint_handles_root.visible if _joint_handles_root else false
-	if _joint_handles_root:
-		_joint_handles_root.visible = false
+	var spine_visible := _spine.visible
+	var part_visible := _box.visible
+	_spine.hide()
+	_box.hide()
+	_exporting_card = true
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	if _joint_handles_root:
-		_joint_handles_root.visible = prev_handles_vis
+	_exporting_card = false
+	_spine.visible = spine_visible
+	_box.visible = part_visible
 	var path := DNAStorage.export_png_creature_card(working_dna, img)
 	status_label.text = "Exported Spore-style PNG Creature Card: %s" % path
 
@@ -302,13 +306,16 @@ func _on_import_code_pressed() -> void:
 		return
 	_selection.clear()
 	_inspecting_placement = false
+	set_joint_handles_visible(false)
 	working_dna = imported
 	WorldSaveManager.register_lineage(working_dna)
 	palette.discovery_dna = working_dna
 	palette.show_categories()
 	species_input.text = working_dna.species_name
-	length_slider.value = working_dna.spine_length_scale
-	arch_slider.value = working_dna.spine_arch
+	length_slider.set_value_no_signal(working_dna.spine_length_scale)
+	arch_slider.set_value_no_signal(working_dna.spine_arch)
+	joints_slider.set_value_no_signal(working_dna.spine_segment_count)
+	girth_slider.set_value_no_signal(working_dna.body_girth_scale)
 	_apply_and_refresh("Imported creature '%s' (hash %s)" % [working_dna.species_name, working_dna.genome_hash.substr(0, 8)])
 
 
@@ -336,7 +343,8 @@ func _apply_and_refresh(msg: String) -> void:
 	working_dna.recompute_hash()
 	rig.apply_dna(working_dna)
 	palette.refresh_skin(rig, working_dna)
-	_rebuild_joint_handles()
+	_spine.dirty = true
+	_sync_segment_controls()
 	dna_code_input.text = working_dna.to_base64_code()
 
 	var st := working_dna.compute_derived_stats()
@@ -389,25 +397,13 @@ func _build_advanced_sculpt_controls() -> void:
 	left_vbox.move_child(zoom, zoom_label.get_index() + 1)
 	if symmetry_check:
 		symmetry_check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var j_lbl := Label.new()
-	j_lbl.text = "Joint radius"
-	j_lbl.tooltip_text = "Adjust the selected joint here or with the mouse wheel."
-	left_vbox.add_child(j_lbl)
-
-	_joint_radius_slider = HSlider.new()
-	_joint_radius_slider.min_value = 0.35
-	_joint_radius_slider.max_value = 2.5
-	_joint_radius_slider.step = 0.05
-	_joint_radius_slider.value = 1.0
-	_joint_radius_slider.value_changed.connect(_on_joint_radius_slider_changed)
-	left_vbox.add_child(_joint_radius_slider)
-
-	_show_handles_check = CheckButton.new()
-	_show_handles_check.text = "Show 3D Joint Handles"
-	_show_handles_check.button_pressed = true
-	_show_handles_check.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_show_handles_check.toggled.connect(set_joint_handles_visible)
-	left_vbox.add_child(_show_handles_check)
+	_torso_button.name = "SculptTorso"
+	_torso_button.text = "Sculpt torso"
+	_torso_button.toggle_mode = true
+	_torso_button.custom_minimum_size.y = 36
+	_torso_button.toggled.connect(set_joint_handles_visible)
+	left_vbox.add_child(_torso_button)
+	left_vbox.move_child(_torso_button, parts_container.get_index() + 1)
 
 	var s_lbl := Label.new()
 	s_lbl.text = "Placed Part Scale:"
@@ -419,7 +415,7 @@ func _build_advanced_sculpt_controls() -> void:
 	_part_scale_slider.step = 0.05
 	_part_scale_slider.value = 1.0
 	left_vbox.add_child(_part_scale_slider)
-	left_vbox.move_child(s_lbl, parts_container.get_index() + 1)
+	left_vbox.move_child(s_lbl, _torso_button.get_index() + 1)
 	left_vbox.move_child(_part_scale_slider, s_lbl.get_index() + 1)
 	_part_scale_slider.value_changed.connect(_resize_selected)
 
@@ -472,49 +468,113 @@ func _on_joint_radius_slider_changed(val: float) -> void:
 	_apply_and_refresh("Joint spine_%d radius: %.2fx" % [_selected_joint_idx, val])
 
 
-func set_joint_handles_visible(show_handles: bool) -> void:
-	if _joint_handles_root:
-		_joint_handles_root.visible = show_handles
-	if _show_handles_check:
-		_show_handles_check.set_pressed_no_signal(show_handles)
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pointer != -2 and is_node_ready():
+		_end_drag(true)
 
 
-func _rebuild_joint_handles() -> void:
-	if _joint_handles_root == null or working_dna == null:
+func _build_segment_controls(right: VBoxContainer) -> void:
+	right.add_child(_segment_panel)
+	right.move_child(_segment_panel, 0)
+	var row := HBoxContainer.new()
+	_segment_panel.add_child(row)
+	for direction in [-1, 1]:
+		var button := Button.new()
+		button.text = "‹" if direction < 0 else "›"
+		button.accessibility_name = "Previous segment" if direction < 0 else "Next segment"
+		button.custom_minimum_size = Vector2(44, 38)
+		button.pressed.connect(_step_joint.bind(direction))
+		row.add_child(button)
+		if direction < 0:
+			_segment_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_segment_readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(_segment_readout)
+	_joint_radius_slider = HSlider.new()
+	_joint_radius_slider.min_value = 0.35
+	_joint_radius_slider.max_value = 2.5
+	_joint_radius_slider.step = 0.01
+	_joint_radius_slider.accessibility_name = "Selected segment thickness"
+	_joint_radius_slider.value_changed.connect(_on_joint_radius_slider_changed)
+	_segment_panel.add_child(_joint_radius_slider)
+	var actions := HBoxContainer.new()
+	_segment_panel.add_child(actions)
+	var side := Button.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.name = "SideView"
+	side.text = "Side view"
+	side.pressed.connect(func():
+		turntable.rotation = Vector3(0, $StudioCamera.rotation.y - PI * 0.5, 0))
+	actions.add_child(side)
+	var reset := Button.new()
+	reset.text = "Reset segment"
+	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset.pressed.connect(func():
+		working_dna.set_segment_offset(_selected_joint_idx, Vector3.ZERO)
+		_on_joint_radius_slider_changed(1.0))
+	actions.add_child(reset)
+
+
+func _step_joint(direction: int) -> void:
+	_selected_joint_idx = posmod(_selected_joint_idx + direction, working_dna.spine_segment_count)
+	_sync_segment_controls()
+
+
+func _sync_segment_controls() -> void:
+	if not _spine.visible or working_dna == null:
 		return
-	for c in _joint_handles_root.get_children():
-		c.queue_free()
-	var segs := clampi(working_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
-	_selected_joint_idx = clampi(_selected_joint_idx, 0, segs - 1)
-	for i in range(segs):
-		var body := StaticBody3D.new()
-		body.name = "JointHandle_%d" % i
-		body.collision_layer = 65536 # Layer 17 for joint handle picking
-		body.collision_mask = 0
-		body.set_meta("joint_idx", i)
-		body.position = rig.get_spine_joint_local_pos(i)
+	var count := working_dna.spine_segment_count
+	_selected_joint_idx = clampi(_selected_joint_idx, 0, count - 1)
+	var radius := working_dna.get_segment_radius_mult(float(_selected_joint_idx) / (count - 1))
+	_joint_radius_slider.set_value_no_signal(radius)
+	_segment_readout.text = "Segment %d / %d   ·   %.2f×" % [_selected_joint_idx + 1, count, radius]
+	_spine.update_handles(rig, $StudioCamera, _selected_joint_idx)
 
-		var mi := MeshInstance3D.new()
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.055
-		ring.outer_radius = 0.085
-		mi.mesh = ring
-		mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		var mat := StandardMaterial3D.new()
-		var is_sel := (i == _selected_joint_idx)
-		mat.albedo_color = Color("#2cf5d8") if is_sel else Color("#94a3b8")
-		mat.emission_enabled = true
-		mat.emission = Color("#2cf5d8") if is_sel else Color("#334155")
-		mat.emission_energy_multiplier = 2.0 if is_sel else 0.5
-		mi.material_override = mat
-		body.add_child(mi)
 
-		var col := CollisionShape3D.new()
-		var sph := SphereShape3D.new()
-		sph.radius = 0.14
-		col.shape = sph
-		body.add_child(col)
-		_joint_handles_root.add_child(body)
+func set_joint_handles_visible(show_handles: bool) -> void:
+	_spine.visible = show_handles
+	_segment_panel.visible = show_handles
+	_torso_button.set_pressed_no_signal(show_handles)
+	if show_handles:
+		_selection.clear()
+		_inspecting_placement = false
+		_tap_kind = ""
+		palette.show_categories()
+		_box.hide()
+		_sync_transform_controls()
+		_sync_segment_controls()
+		status_label.text = "Drag a spine dot to bend. Pull the gold arrow to change its thickness."
+
+
+func _start_segment(point: Vector2, id: int, index: int, thickness: bool) -> void:
+	_selected_joint_idx = index
+	_sync_segment_controls()
+	_pointer = id
+	_drag_origin = point
+	_gesture = "thickness" if thickness else "bend"
+	var camera := $StudioCamera as Camera3D
+	var t := float(index) / (working_dna.spine_segment_count - 1)
+	_sculpt_depth = -camera.to_local(rig.to_global(rig._sample_spine_center(t))).z
+	_offset_backup = working_dna.segment_offsets.duplicate()
+	_radii_backup = working_dna.segment_radii.duplicate()
+	_start_offset = working_dna.segment_offset(index)
+	_start_radius = working_dna.get_segment_radius_mult(t)
+	_radius_direction = _spine.radius_direction
+	_radius_reference = maxf(34.0, _spine.radius_handle.distance_to(_spine.points[index]) - 25.0)
+
+
+func _drag_segment(point: Vector2) -> void:
+	if _gesture == "bend":
+		var camera := $StudioCamera as Camera3D
+		var start := rig.to_local(camera.project_position(_drag_origin, _sculpt_depth))
+		var shift := rig.to_local(camera.project_position(point, _sculpt_depth)) - start
+		shift.z /= 1.85 * working_dna.spine_length_scale
+		working_dna.set_segment_offset(_selected_joint_idx, _start_offset + shift)
+	else:
+		_ensure_segment_radii_sized()
+		var travel := (point - _drag_origin).dot(_radius_direction)
+		working_dna.segment_radii[_selected_joint_idx] = snappedf(clampf(_start_radius * (1.0 + travel / _radius_reference), 0.35, 2.5), 0.01)
+	_changed_by_drag = true
+	_shape_dirty = true
 
 
 func _raycast_layer(screen_pos: Vector2, mask: int) -> Dictionary:
@@ -525,23 +585,6 @@ func _raycast_layer(screen_pos: Vector2, mask: int) -> Dictionary:
 	var to := from + cam.project_ray_normal(screen_pos) * 40.0
 	var params := PhysicsRayQueryParameters3D.create(from, to, mask)
 	return get_world_3d().direct_space_state.intersect_ray(params)
-
-
-func _try_pick_joint_handle(screen_pos: Vector2) -> bool:
-	var hit := _raycast_layer(screen_pos, 65536)
-	if hit.is_empty():
-		return false
-	var collider: Object = hit.get("collider")
-	if collider and collider.has_meta("joint_idx"):
-		_selected_joint_idx = int(collider.get_meta("joint_idx"))
-		_ensure_segment_radii_sized()
-		var cur_r := float(working_dna.segment_radii[_selected_joint_idx])
-		if _joint_radius_slider:
-			_joint_radius_slider.set_value_no_signal(cur_r)
-		_rebuild_joint_handles()
-		status_label.text = "Selected spine_%d (radius %.2fx) — scroll Mouse Wheel or drag slider to sculpt." % [_selected_joint_idx, cur_r]
-		return true
-	return false
 
 
 func _input(event: InputEvent) -> void:
@@ -565,11 +608,13 @@ func _input(event: InputEvent) -> void:
 			if _begin_drag(event.position, id, twice):
 				get_viewport().set_input_as_handled()
 		elif id == _pointer:
-			if _gesture == "pending" and not event.canceled and event.position.distance_to(_drag_origin) <= 8.0:
+			if _gesture in ["body_tap", "clear_tap"] and not event.canceled and event.position.distance_to(_drag_origin) <= 8.0:
+				set_joint_handles_visible(_gesture == "body_tap")
+			elif _gesture == "pending" and not event.canceled and event.position.distance_to(_drag_origin) <= 8.0:
 				_last_tap_index = _editing
 				_last_tap_ms = Time.get_ticks_msec()
 				_last_tap_point = event.position
-			elif not _gesture.is_empty() and not event.canceled and event.position.distance_to(_drag_origin) > 5 and not touch_navigation._over_ui(event.position):
+			elif not _gesture.is_empty() and not event.canceled and (_changed_by_drag or event.position.distance_to(_drag_origin) > 5) and not touch_navigation._over_ui(event.position):
 				_update_box_drag(event.position)
 			elif _gesture.is_empty() and not event.canceled and not touch_navigation._over_ui(event.position) and (_editing < 0 or event.position.distance_to(_drag_origin) > 5):
 				var hit := _raycast_layer(event.position, 32768)
@@ -579,9 +624,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif id == _pointer:
 		if not _gesture.is_empty():
-			if event.position.distance_to(_drag_origin) > 6.0:
+			if _changed_by_drag or event.position.distance_to(_drag_origin) > 6.0:
 				_under_box = -1
-				if _gesture == "pending":
+				if _gesture in ["pending", "body_tap", "clear_tap"]:
 					_gesture = "orbit"
 				if _gesture == "orbit":
 					turntable.rotate_y(event.relative.x * 0.012)
@@ -611,10 +656,17 @@ func _begin_drag(point: Vector2, id: int, twice := false) -> bool:
 			return false
 		_update_box()
 		var index := _pick_part(point)
-		var in_box := _box.visible and _box.bounds.grow(10).has_point(point)
-		var on_turn := _box.visible and point.distance_to(_box.turn_handle()) <= 12.0
-		if (in_box or on_turn) and not twice:
-			_box_handle = _box.handle_at(point, 15.0 if id >= 0 else 10.0)
+		var radius := 23.0 if id >= 0 else 17.0
+		if _spine.visible and not (twice and index >= 0):
+			var thickness := point.distance_to(_spine.radius_handle) <= radius
+			var joint := _spine.selected if thickness else _spine.joint_at(point, radius)
+			if joint >= 0:
+				_start_segment(point, id, joint, thickness)
+				return true
+		var in_box := _box.visible and _box.bounds.has_point(point)
+		var on_turn := _box.visible and point.distance_to(_box.turn_handle()) <= radius
+		_box_handle = _box.handle_at(point, radius) if _box.visible else Vector2.ZERO
+		if (in_box or on_turn or _box_handle != Vector2.ZERO) and not twice:
 			_editing = _selection[0]
 			_pointer = id
 			_drag_origin = point
@@ -625,17 +677,16 @@ func _begin_drag(point: Vector2, id: int, twice := false) -> bool:
 				_held = 0.0
 			return true
 		if index < 0:
-			if _tap_kind == "" or _raycast_layer(point, 32768).is_empty():
+			var body_hit := not _raycast_layer(point, 32768).is_empty()
+			if _tap_kind == "" or not body_hit:
 				_inspecting_placement = false
 				_selection.clear()
 				_sync_transform_controls()
 				_box.hide()
-				if id >= 0:
-					_pointer = id
-					_drag_origin = point
-					_gesture = "orbit"
-					return true
-				return false
+				_pointer = id
+				_drag_origin = point
+				_gesture = "body_tap" if body_hit else "clear_tap"
+				return true
 			_armed_part_id = _tap_kind
 			_pointer = id
 			_drag_origin = point
@@ -655,9 +706,17 @@ func _begin_drag(point: Vector2, id: int, twice := false) -> bool:
 
 
 func _end_drag(canceled := false) -> void:
-	if canceled and _changed_by_drag and not _edit_backup.is_empty():
+	if _gesture in ["bend", "thickness"] and _changed_by_drag:
+		if canceled:
+			working_dna.segment_offsets = _offset_backup
+			working_dna.segment_radii = _radii_backup
+		_shape_dirty = false
+		_apply_and_refresh("Drag a spine dot to bend. Pull the gold arrow to change its thickness.")
+	elif canceled and _changed_by_drag and not _edit_backup.is_empty():
 		working_dna.parts = _edit_backup
 		_apply_and_refresh("Part edit canceled.")
+	elif _gesture in ["resize", "rotate"] and _changed_by_drag:
+		_apply_and_refresh("Drag an arrow to stretch or sweep the gold dial around the center dot.")
 	_edit_backup = []
 	_changed_by_drag = false
 	_under_box = -1
@@ -669,6 +728,7 @@ func _end_drag(canceled := false) -> void:
 
 
 func _select_part(index: int) -> void:
+	set_joint_handles_visible(false)
 	_selection.assign([index])
 	var part: Dictionary = working_dna.parts[index]
 	var group: int = part.get("placement", 0)
@@ -742,9 +802,11 @@ func place_surface(kind: String, point: Vector3) -> void:
 	_tap_kind = ""
 	var result := "Linked pair" if _selection.size() == 2 else "Single part"
 	_inspecting_placement = true
-	_apply_and_refresh("%s · %s. Drag the box to move, stretch or rotate." % [CreatureDNA.PART_CATALOG[kind].name, result])
+	_apply_and_refresh("%s · %s. Grab an arrow to stretch or the gold dial to twist." % [CreatureDNA.PART_CATALOG[kind].name, result])
 
 func _inspect_option(kind: String) -> void:
+	if kind != "":
+		set_joint_handles_visible(false)
 	_inspecting_placement = false
 	_tap_kind = kind
 	_refresh_part_card()
@@ -888,7 +950,12 @@ func _frame_preview() -> void:
 
 
 func _process(delta: float) -> void:
-	if _gesture not in ["move", "resize", "rotate"]:
+	if _shape_dirty:
+		_shape_dirty = false
+		rig.apply_dna(working_dna)
+		_spine.dirty = true
+		_sync_segment_controls()
+	if _gesture not in ["move", "resize", "rotate", "bend", "thickness"]:
 		_frame_preview()
 	if _gesture == "pending" or _under_box >= 0:
 		_held += delta
@@ -898,6 +965,8 @@ func _process(delta: float) -> void:
 				_under_box = -1
 			_activate_box()
 	_update_box()
+	if _spine.visible:
+		_spine.update_handles(rig, $StudioCamera, _selected_joint_idx)
 
 
 func _part_mount(index: int) -> Node3D:
@@ -935,7 +1004,7 @@ func _pick_part(point: Vector2) -> int:
 
 
 func _update_box() -> void:
-	if not _box.is_inside_tree():
+	if _exporting_card or not _box.is_inside_tree():
 		return
 	_box.visible = _inspecting_placement and not _selection.is_empty()
 	if not _box.visible:
@@ -963,7 +1032,7 @@ func _activate_box() -> void:
 	_gesture = "move"
 	_update_box()
 	_begin_box_edit(_drag_origin)
-	status_label.text = "Drag inside to move, pull the box to stretch, or drag the circle to rotate."
+	status_label.text = "Drag an arrow to stretch. Sweep the gold dial around the center dot to twist."
 
 
 func _begin_box_edit(point: Vector2) -> void:
@@ -976,21 +1045,16 @@ func _begin_box_edit(point: Vector2) -> void:
 	_box_start_size = _box.bounds.size
 	_box_start_stretch = CreatureDNA.part_stretch(working_dna.parts[_editing])
 	if _gesture == "rotate":
-		var toward := mount.global_position.direction_to(camera.global_position)
-		var greatest := -1.0
-		for i in range(3):
-			var alignment := mount.global_basis[i].normalized().dot(toward)
-			if absf(alignment) > greatest:
-				greatest = absf(alignment)
-				_turn_axis = i
-				_turn_sign = -signf(alignment)
+		_turn_axis = (mount.get_parent_node_3d().global_basis.inverse() * camera.global_basis.z).normalized()
+		_turn_basis = Basis.from_euler(mount.rotation)
 		_turn_center = _box.bounds.get_center()
 		_turn_start = (point - _turn_center).angle()
-		_turn_degrees = working_dna.parts[_editing].get("rot_deg", [0.0, 0.0, 0.0])[_turn_axis]
 
 
 func _update_box_drag(point: Vector2) -> void:
-	if _gesture == "move":
+	if _gesture in ["bend", "thickness"]:
+		_drag_segment(point)
+	elif _gesture == "move":
 		var hit := _raycast_layer(point + _grab_offset, 32768)
 		if not hit.is_empty():
 			_changed_by_drag = true
@@ -998,8 +1062,13 @@ func _update_box_drag(point: Vector2) -> void:
 	elif _gesture == "rotate":
 		_changed_by_drag = true
 		var delta_angle := angle_difference(_turn_start, (point - _turn_center).angle())
-		var degrees := wrapf(_turn_degrees + _turn_sign * rad_to_deg(delta_angle), -180.0, 180.0)
-		_edit_part_axis(roundf(degrees), _turn_axis + 3)
+		var angles := (Basis(_turn_axis, -delta_angle) * _turn_basis).get_euler() * (180.0 / PI)
+		for index in _selection:
+			var mirrored := 1.0 if index == _selection[0] else -1.0
+			var rotation_value := Vector3(angles.x, angles.y * mirrored, angles.z * mirrored).snappedf(0.01)
+			working_dna.parts[index].rot_deg = [rotation_value.x, rotation_value.y, rotation_value.z]
+			_part_mount(index).rotation_degrees = rotation_value
+		_sync_transform_controls()
 	elif _gesture == "resize":
 		_changed_by_drag = true
 		var relative := (point - _drag_origin) * _box_handle * 2.0 / _box_start_size
@@ -1008,4 +1077,5 @@ func _update_box_drag(point: Vector2) -> void:
 		stretch[_box_axes.y] = clampf(stretch[_box_axes.y] * (1.0 + relative.y), 0.35, 2.5)
 		for index in _selection:
 			working_dna.parts[index].stretch = [stretch.x, stretch.y, stretch.z]
-		_apply_and_refresh("Stretching the selected part.")
+			_part_mount(index).scale = stretch * float(working_dna.parts[index].get("scale", 1.0))
+		_sync_transform_controls()

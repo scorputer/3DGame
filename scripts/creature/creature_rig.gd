@@ -139,7 +139,8 @@ func _sample_spine_center(t: float) -> Vector3:
 	var z := lerpf(total_len * 0.5, -total_len * 0.5, t)
 	var base_clearance: float = maxf(0.72, 0.42 + active_dna.body_girth_scale * 0.34)
 	var y: float = maxf(0.28, base_clearance + sin(t * PI) * active_dna.spine_arch)
-	return Vector3(0.0, y, z)
+	var offset := active_dna.spine_offset(t)
+	return Vector3(offset.x, y + offset.y, z + offset.z * total_len)
 
 
 func _sample_torso_radii(t: float) -> Vector2:
@@ -167,6 +168,17 @@ func surface_point(t: float, angle: float) -> Vector3:
 func surface_coordinates(point: Vector3) -> Vector2:
 	var length := 1.85 * active_dna.spine_length_scale
 	var t := clampf(0.5 - point.z / length, 0.0, 1.0)
+	if not active_dna.segment_offsets.is_empty():
+		# Invert the same ordered longitudinal stations used to loft the mesh.
+		var last := active_dna.spine_segment_count - 1
+		var target := 0.5 - point.z / length
+		var prior := -active_dna.segment_offset(0).z
+		for i in range(1, last + 1):
+			var next := float(i) / last - active_dna.segment_offset(i).z
+			if target <= next or i == last:
+				t = (i - 1 + clampf(inverse_lerp(prior, next, target), 0.0, 1.0)) / last
+				break
+			prior = next
 	var delta := point - _sample_spine_center(t)
 	var radii := _sample_torso_radii(t)
 	var y := delta.y / (0.82 if delta.y < 0.0 else 1.0)
