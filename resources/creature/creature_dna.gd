@@ -12,6 +12,7 @@ const LAND_DRYING_RESISTANCE := 0.70
 const BASIC_DIET := {"spores": 0.75, "tissue": 0.25}
 
 const PART_CATALOG := {
+	"thermal_pit": {"sprint_atp": 0.20, "name": "Thermal Pit", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 0.0, "drag": 0.01},
 	"filter_mouth": {"sprint_atp": 0.30, "name": "Filter Mouth", "cost": 10, "thrust": 0.0, "grip": 0.0, "armor": 0.0, "bite": -1.0, "social": 0.0, "drag": 0.02, "diet": {"spores": 1.00, "tissue": 0.15}},
 	"paddle_fin": {"rig_kind": "fin", "sprint_atp": 0.85, "name": "Paddle Fin", "cost": 18, "thrust": 26.0, "grip": -2.0, "armor": 0.0, "bite": 0.0, "social": 0.0, "drag": 0.03},
 	"fin": {"sprint_atp": 0.5, "name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},

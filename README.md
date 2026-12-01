@@ -29,6 +29,26 @@ and DNA. Swim away from the opening to find more seafloor, food and foragers.
 The basin's rounded basalt outcrops and fine sediment are an early-ocean art
 direction. Growth and current response use gameplay scales.
 
+### Thermal pits and ocean encounters
+
+In the **Creature Lab**, open **Senses**, select **Thermal pit**, and tap the body.
+In the ocean, an amber arc strengthens as you near a vent. The hollow pale bead
+points to the first vent your lineage approached with the organ. It moves to
+the center when you reach that site. The original field and the more widely
+spaced chimneys farther out retain their locations when you return.
+
+In **Co-Evolutionary Web** and **Darwinian Crucible**, look for a plated hunter
+turning toward a nearby swimmer and the forager breaking away. **Sanctuary**
+is the quieter habitat for watching families. Use **Call** or **C** near a
+forager. Give it time to finish its response before calling again. On a later
+visit, a familiar animal swims up to greet you.
+
+Watch a food patch. Two well-fed wild foragers can approach and circle before
+a smaller swimmer appears. The filter-mouthed budding lineage can produce a
+young after three meals on its own. Young feed to grow. **Save World** keeps
+these individuals, their inherited DNA, and their memories. The player currently
+observes these wild births. Scroll or pinch to see small animals up close.
+
 ## Automated QA
 
 Run `python tools/verify_qa.py` from the project directory with Godot 4.7.2 on

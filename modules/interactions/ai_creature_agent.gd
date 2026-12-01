@@ -5,7 +5,7 @@ extends CharacterBody3D
 ## - Darwinian Crucible: predators actively stalk & extract; foragers flee.
 ## - Sanctuary Diversity: zero lethal predation; species inspect curiously & harmonize socially.
 
-enum AIState { FORAGE, CURIOUS_INSPECT, SOCIAL_ORBIT, FLEE, STALK_PREDATE, STUNNED, AVOID_VENT }
+enum AIState { FORAGE, CURIOUS_INSPECT, SOCIAL_ORBIT, FLEE, STALK_PREDATE, STUNNED, AVOID_VENT, COURT, GREET }
 
 @export var role: String = "forager" # "forager" or "predator"
 @export var cruise_speed: float = 4.2
@@ -27,6 +27,21 @@ var _rig_visual: CreatureRig = null
 var ocean_size := 1.0
 var paddle_carrier := false
 var feeding_pause := 0.0
+var acquaintances := {}
+var last_caller := ""
+var greeted := ""
+var greeting_left := 0.0
+var wild_target: Node3D
+var hunt_rest := 0.0
+var hunt_seconds := 0.0
+var partner: AICreatureAgent
+var courtship_time := 0.0
+var budding := false
+var meals := 0
+var breed_rest := 0.0
+var birth_count := 0
+var growth_meals := 4
+var offspring_dna: CreatureDNA
 
 
 func carries_paddle() -> bool:
@@ -81,6 +96,10 @@ func _spawn_dna_body() -> void:
 			for side in [-1, 1]:
 				dna.parts.append({"part_id": "limb", "surface_t": t, "side": side,
 					"surface_angle": -0.62 if side == 1 else PI + 0.62})
+	if budding:
+		dna.parts.append({"part_id": "filter_mouth", "surface_t": 0.035, "surface_angle": 0.0})
+	if offspring_dna:
+		dna = offspring_dna
 	dna.recompute_hash()
 
 	_rig_visual = CREATURE_SCENE.instantiate() as CreatureRig
@@ -93,6 +112,8 @@ func _spawn_dna_body() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	breed_rest = maxf(0.0, breed_rest - delta)
+	hunt_rest = maxf(0.0, hunt_rest - delta)
 	feeding_pause = maxf(0.0, feeding_pause - delta)
 	if stun_timer > 0.0:
 		stun_timer = maxf(0.0, stun_timer - delta)
@@ -109,13 +130,25 @@ func _physics_process(delta: float) -> void:
 
 	if nearest_player:
 		var dist := global_position.distance_to(nearest_player.global_position)
+		if dist > 9.0:
+			greeted = ""
+		greeting_left = maxf(0.0, greeting_left - delta)
+		if ocean_size < 1.0 and dist < 7.0 and greeted != str(nearest_player.name) and int(acquaintances.get(str(nearest_player.name), 0)) >= 2:
+			greeted = str(nearest_player.name)
+			greeting_left = 5.0
 		if dist > 44.0:
 			# The seafloor near a distant animal can be unloaded while it sleeps.
 			velocity = Vector3.ZERO
 			return
-		if social_bond_timer > 0.0:
+		if ocean_size < 1.0 and is_instance_valid(wild_target) and not wild_target.is_queued_for_deletion() and not is_sanctuary and hunt_rest <= 0.0:
+			state = AIState.STALK_PREDATE if role == "predator" else AIState.FLEE
+		elif is_instance_valid(partner) and not partner.is_queued_for_deletion():
+			state = AIState.COURT
+		elif social_bond_timer > 0.0 and last_caller == str(nearest_player.name):
 			state = AIState.SOCIAL_ORBIT
-		elif role == "predator" and not is_sanctuary and dist < 11.0:
+		elif greeting_left > 0.0 and dist < 7.0 and greeted == str(nearest_player.name):
+			state = AIState.GREET
+		elif ocean_size >= 1.0 and role == "predator" and not is_sanctuary and dist < 11.0:
 			state = AIState.STALK_PREDATE
 		elif dist < 7.5 and is_sanctuary and not paddle_carrier:
 			state = AIState.CURIOUS_INSPECT
@@ -125,7 +158,7 @@ func _physics_process(delta: float) -> void:
 		state = AIState.FORAGE
 
 	var desired_vel := Vector3.ZERO
-	if paddle_carrier and state == AIState.FORAGE:
+	if (paddle_carrier or (ocean_size < 1.0 and role == "forager" and meals < 3)) and state == AIState.FORAGE:
 		# Follow real food so a nearby player can observe a meal.
 		var nearest_food: Node3D = null
 		for food: Node3D in get_tree().get_nodes_in_group("nutrient_spores"):
@@ -133,8 +166,21 @@ func _physics_process(delta: float) -> void:
 				nearest_food = food
 		if nearest_food:
 			forage_site = nearest_food.global_position
-	if state == AIState.STALK_PREDATE and nearest_player:
-		var to_p := (nearest_player.global_position - global_position)
+	if state == AIState.FLEE:
+		var away := (global_position - wild_target.global_position).slide(Vector3.UP)
+		desired_vel = away.normalized() * cruise_speed * 1.55
+	elif state == AIState.COURT:
+		var to_mate := (partner.position - position).slide(Vector3.UP)
+		var sideways := Vector3.UP.cross(to_mate.normalized())
+		desired_vel = (to_mate.normalized() * clampf(to_mate.length() - 0.72, -0.6, 1.0) + sideways * 0.5) * cruise_speed
+	elif state == AIState.STALK_PREDATE and nearest_player:
+		var target: Node3D = wild_target if ocean_size < 1.0 else nearest_player
+		var to_p := (target.global_position - global_position)
+		if ocean_size < 1.0:
+			hunt_seconds += delta
+			if hunt_seconds > 6.0 or to_p.length() < 0.48:
+				hunt_rest = 5.0
+				hunt_seconds = 0.0
 		to_p.y = 0.0
 		desired_vel = to_p.normalized() * (cruise_speed * 1.25)
 	elif state == AIState.SOCIAL_ORBIT and nearest_player:
@@ -142,10 +188,10 @@ func _physics_process(delta: float) -> void:
 		var to_orbit := (nearest_player.global_position + offset) - global_position
 		to_orbit.y = 0.0
 		desired_vel = to_orbit.normalized() * cruise_speed
-	elif state == AIState.CURIOUS_INSPECT and nearest_player:
+	elif state in [AIState.CURIOUS_INSPECT, AIState.GREET] and nearest_player:
 		var to_p := nearest_player.global_position - global_position
 		to_p.y = 0.0
-		desired_vel = to_p.normalized() * (cruise_speed * 0.55) if to_p.length() > 3.2 else Vector3.ZERO
+		desired_vel = to_p.normalized() * (cruise_speed * 0.55) if to_p.length() > (1.3 if state == AIState.GREET else 3.2) else Vector3.ZERO
 	elif forage_site.is_finite():
 		var to_food := forage_site - global_position
 		to_food.y = 0.0
@@ -207,6 +253,11 @@ func _on_social_call_heard(actor_id: String, call_pos: Vector3, radius: float, _
 	if global_position.distance_to(call_pos) <= radius:
 		var rules := WorldSaveManager.active_ruleset
 		if role == "forager" or (rules and rules.zero_punishment_sandbox):
+			if ocean_size < 1.0 and (is_instance_valid(wild_target) or stun_timer > 0.0):
+				return
+			if social_bond_timer <= 0.0:
+				acquaintances[actor_id] = mini(2, int(acquaintances.get(actor_id, 0)) + 1)
+			last_caller = actor_id
 			social_bond_timer = 14.0
 			GameEventBus.species_encountered.emit(actor_id, role, "symbiotic_bond")
 			GameEventBus.world_toast.emit("A nearby %s harmonized with your social call!" % role)
@@ -233,3 +284,54 @@ func _pick_new_wander() -> void:
 	state_timer = randf_range(2.5, 5.5)
 	var a := randf_range(0.0, TAU)
 	_wander_dir = Vector3(cos(a), 0.0, sin(a))
+
+
+func eat_spore() -> void:
+	feeding_pause = 1.0
+	meals = mini(3, meals + 1)
+	if offspring_dna and growth_meals < 4:
+		growth_meals += 1
+		var old_size := ocean_size
+		ocean_size = 0.10 + 0.04 * growth_meals
+		scale = Vector3.ONE * ocean_size
+		cruise_speed *= ocean_size / old_size
+
+
+func ready_to_breed() -> bool:
+	return role == "forager" and meals >= 2 and growth_meals >= 4 and breed_rest <= 0.0 and stun_timer <= 0.0 and retreat_seconds <= 0.0 and not is_instance_valid(wild_target) and not is_queued_for_deletion()
+
+
+func end_courtship() -> void:
+	if is_instance_valid(partner) and partner.partner == self:
+		partner.courtship_time = 0
+		partner.partner = null
+	partner = null
+	courtship_time = 0
+
+
+func history() -> Dictionary:
+	var record := {"position": [position.x, position.y, position.z], "memory": vent_memory.duplicate(),
+		"acquaintances": acquaintances.duplicate(), "meals": meals, "breed_rest": breed_rest,
+		"birth_count": birth_count, "budding": budding, "paddle_carrier": paddle_carrier}
+	if offspring_dna:
+		record.offspring_dna = offspring_dna.to_dict()
+		record.growth_meals = growth_meals
+		record.ocean_size = ocean_size
+	return record
+
+
+func restore_history(record: Dictionary) -> void:
+	var p: Array = record.get("position", [])
+	if p.size() == 3:
+		position = Vector3(p[0], p[1], p[2])
+	vent_memory = record.get("memory", {}).duplicate()
+	acquaintances = record.get("acquaintances", {}).duplicate()
+	meals = int(record.get("meals", 0))
+	breed_rest = float(record.get("breed_rest", 0.0))
+	birth_count = int(record.get("birth_count", 0))
+	budding = bool(record.get("budding", budding))
+	paddle_carrier = bool(record.get("paddle_carrier", paddle_carrier))
+	if record.has("offspring_dna"):
+		offspring_dna = CreatureDNA.from_dict(record.offspring_dna)
+		growth_meals = int(record.growth_meals)
+		ocean_size = float(record.ocean_size)

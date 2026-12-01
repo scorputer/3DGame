@@ -108,8 +108,8 @@ func _on_body_entered(body: Node3D) -> void:
 		body.consume_nutrients(gain)
 		body.hydration = minf(100.0, body.hydration + 8.0)
 		GameEventBus.creature_fed.emit(body.name, gain, global_position)
-	elif body is AICreatureAgent and body.paddle_carrier and body.feeding_pause <= 0.0:
-		body.feeding_pause = 1.0
+	elif body is AICreatureAgent and (body.paddle_carrier or (ocean_patch and body.role == "forager")) and body.feeding_pause <= 0.0:
+		body.eat_spore()
 	else:
 		return
 	GameEventBus.food_eaten.emit(body, "spores")

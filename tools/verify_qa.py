@@ -127,7 +127,16 @@ def main():
                         "res://tests/ocean_biome.tscn"],
         output, env, r"=== OCEAN BIOME: [1-9]\d* passed, 0 failed ===",
     )
-    passed = all((units, startup, touch, motion, encounter, discovery, lobby, gestures, feeding, ocean))
+    extra_gates = []
+    for scene, marker in (("creature_framing", "FRAMING"),
+                          ("ocean_encounters", "OCEAN ENCOUNTERS")):
+        extra_gates.append(run(
+            scene, [GODOT, "--headless", "--fixed-fps", "60",
+                    f"res://tests/{scene}.tscn"],
+            output, env, rf"=== {marker}: [1-9]\d* passed, 0 failed ===",
+        ))
+    passed = all((units, startup, touch, motion, encounter, discovery,
+                  lobby, gestures, feeding, ocean, *extra_gates))
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
@@ -140,7 +149,7 @@ def main():
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
     if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
-        for replay, marker in (("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
+        for replay, marker in (("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
             clip = output / f"{replay}.mp4"
             recorded = run(
                 f"{replay}-replay",

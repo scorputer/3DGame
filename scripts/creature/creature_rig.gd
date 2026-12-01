@@ -19,6 +19,11 @@ var water_stroke := 0.0
 const TouchNavigation := preload("res://scripts/core/touch_navigation.gd")
 var touch_navigation: TouchNavigation
 
+const Framing := preload("res://scripts/creature/creature_framing.gd")
+var framing := Framing.new()
+var senses_heat := false
+var remembered_vents := {}
+
 var moving_parts: Array[Dictionary] = []
 var belly_clearance := 0.0
 var has_legs := false
@@ -69,6 +74,8 @@ func _ready() -> void:
 			touch_navigation = TouchNavigation.new()
 			touch_navigation.walking = true
 			camera.add_child(touch_navigation)
+			$SpringArm3D.add_excluded_object(get_rid())
+			_frame_player()
 
 
 func consume_nutrients(amount: int) -> void:
@@ -87,11 +94,19 @@ func _apply_ocean_size(new_size: float) -> void:
 	var collider := $CollisionShape3D as CollisionShape3D
 	collider.scale = Vector3.ONE * body_size
 	collider.position.y = 0.45 * body_size
-	var arm := $SpringArm3D as SpringArm3D
-	arm.position.y = 0.15 + body_size
-	arm.spring_length = 1.35 + 3.6 * body_size
 	camera.near = 0.015
 	safe_margin = 0.0015
+
+
+func _frame_player() -> void:
+	var arm := $SpringArm3D as SpringArm3D
+	var basis := arm.basis.orthonormalized()
+	var wide := (1.35 + 3.6 * body_size) / body_size if ocean_life else 6.5
+	var distance := lerpf(2.4, wide, smoothstep(20.0, 60.0, camera.fov))
+	var slopes := Framing.slopes_for(camera, Vector2(0.84, 0.67))
+	var eye := framing.camera_position(basis, slopes, distance) * body_size
+	arm.spring_length = maxf(camera.near * 2.0, eye.dot(basis.z))
+	arm.position = eye - basis.z * arm.spring_length
 
 
 func apply_dna(dna: CreatureDNA) -> void:
@@ -102,6 +117,9 @@ func apply_dna(dna: CreatureDNA) -> void:
 	_build_organic_torso_mesh()
 	_apply_skin_shader()
 	_rebuild_skeleton_and_parts()
+	senses_heat = dna.parts.any(func(p: Dictionary): return p.part_id == "thermal_pit")
+	if not driven_by_agent and (preview_mode or is_multiplayer_authority()):
+		framing.rebuild(self)
 	var legs := moving_parts.filter(func(part: Dictionary) -> bool: return part.kind == "limb")
 	has_legs = not legs.is_empty()
 	stride_scale = 1.0
@@ -451,7 +469,35 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 	if side == 0:
 		side = 1
 
-	if pid == "filter_mouth":
+	if pid == "thermal_pit":
+		# Three shallow cups sit together on the skin, each with a recessed amber receptor.
+		var rim := TorusMesh.new()
+		rim.inner_radius = 0.036
+		rim.outer_radius = 0.061
+		rim.rings = 16
+		rim.ring_segments = 8
+		var disk := SphereMesh.new()
+		disk.radius = 0.039
+		disk.height = 0.078
+		var receptor := StandardMaterial3D.new()
+		receptor.albedo_color = Color("#dd803c")
+		receptor.emission_enabled = true
+		receptor.emission = Color("#b95625")
+		receptor.emission_energy_multiplier = 0.5
+		for offset in [Vector3(0, 0, 0.058), Vector3(0, 0.052, -0.037), Vector3(0, -0.052, -0.037)]:
+			var lip := MeshInstance3D.new()
+			lip.mesh = rim
+			lip.rotation.z = PI * 0.5
+			lip.position = offset + Vector3(0.029 * side, 0, 0)
+			lip.material_override = skin_mat
+			holder.add_child(lip)
+			var sensor := MeshInstance3D.new()
+			sensor.mesh = disk
+			sensor.position = lip.position
+			sensor.scale.x = 0.3
+			sensor.material_override = receptor
+			holder.add_child(sensor)
+	elif pid == "filter_mouth":
 		# A flared lip with a recessed, dark intake reads as an open filter.
 		var lip := MeshInstance3D.new()
 		var ring := TorusMesh.new()
@@ -755,13 +801,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if preview_mode or driven_by_agent or not is_multiplayer_authority():
 		return
 	if event.is_action_pressed("social_call"):
-		var social_pwr: float = float(derived_stats.get("social", 10.0))
-		GameEventBus.social_call_emitted.emit(name, global_position, 10.0 + social_pwr * 0.25, social_pwr)
+		social_call()
 	elif event.is_action_pressed("bio_flash") and atp_stamina >= 20.0:
 		atp_stamina -= 20.0
 		var rad := 11.0 if active_dna.skin_archetype == "biolum" else 7.5
 		GameEventBus.bio_flash_triggered.emit(name, global_position, rad)
 		GameEventBus.world_toast.emit("Bio-Flash triggered! Nearby creatures dazzled.")
+
+
+func social_call() -> void:
+	var power := float(derived_stats.get("social", 10.0))
+	GameEventBus.social_call_emitted.emit(name, global_position, 10.0 + power * 0.25, power)
 
 
 func _physics_process(delta: float) -> void:
@@ -779,6 +829,7 @@ func _physics_process(delta: float) -> void:
 		animate_motion(delta, measured, not is_submerged and absf(measured.y) < 1.2)
 		return
 
+	_frame_player()
 	_step_ecology_physiology(delta)
 
 	var input_vec := Vector2(

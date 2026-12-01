@@ -768,6 +768,8 @@ func _refresh_part_card() -> void:
 			var title: String = {"thrust": "Swim thrust", "grip": "Land grip", "drag": "Water drag"}.get(stat, str(stat).capitalize())
 			impacts.append(("%s %+.2f" if stat == "drag" else "%s %+.0f") % [title, float(part[stat])])
 	lines.append("\n".join(impacts))
+	if kind == "thermal_pit":
+		lines.append("Amber arc points toward nearby heat. A pale ring remembers the first vent you approach.")
 	if part.has("diet"):
 		lines.append("Food efficiency")
 		lines.append("Spores   %.0f%%" % (part.diet.spores * 100.0))
@@ -873,7 +875,21 @@ func _reset_part_transform() -> void:
 	_apply_and_refresh("Reset part stretch and rotation.")
 
 
+func _frame_preview() -> void:
+	var camera := $StudioCamera as Camera3D
+	var rect := get_viewport().get_visible_rect()
+	var left: float = $CanvasLayer/RootLayout/LeftPanel.get_global_rect().end.x
+	var right: float = $CanvasLayer/RootLayout/RightPanel.get_global_rect().position.x
+	var half_width := minf(rect.size.x * 0.5 - left, right - rect.size.x * 0.5)
+	var fraction := clampf(1.8 * half_width / rect.size.x, 0.15, 0.92)
+	var slopes := CreatureRig.Framing.slopes_for(camera, Vector2(fraction, 0.74))
+	var basis := rig.global_basis.inverse() * camera.global_basis
+	camera.global_position = rig.to_global(rig.framing.camera_position(basis, slopes, 5.0))
+
+
 func _process(delta: float) -> void:
+	if _gesture not in ["move", "resize", "rotate"]:
+		_frame_preview()
 	if _gesture == "pending" or _under_box >= 0:
 		_held += delta
 		if _held >= 0.45:

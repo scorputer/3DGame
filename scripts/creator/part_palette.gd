@@ -6,11 +6,11 @@ signal pigment_chosen(channel: String, color: Color)
 
 const CATEGORIES := {
 	"Movement": ["fin", "limb", "paddle_fin"],
-	"Senses": ["eye", "siphon"],
+	"Senses": ["eye", "siphon", "thermal_pit"],
 	"Mouths": ["filter_mouth", "mandible"],
 	"Defense": ["plate"],
 }
-const LABELS := {"fin": "Hydro-fin", "paddle_fin": "Paddle fin", "limb": "Limb", "eye": "Eye", "siphon": "Siphon",
+const LABELS := {"thermal_pit": "Thermal pit", "fin": "Hydro-fin", "paddle_fin": "Paddle fin", "limb": "Limb", "eye": "Eye", "siphon": "Siphon",
 	"plate": "Ridge plate", "mandible": "Jaw set", "filter_mouth": "Filter mouth"}
 
 var category := ""

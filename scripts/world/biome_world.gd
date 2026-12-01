@@ -9,7 +9,10 @@ var observation_left := 0.0
 var matched_swim := 0.0
 var _shoal_cell := Vector2i(2147483647, 2147483647)
 var _wandering_animals := {}
+var _outer_vents := {}
+var _sense := preload("res://scripts/world/thermal_sense.gd").new()
 var _animal_records := {}
+var _encounters := preload("res://scripts/world/ocean_encounters.gd").new()
 
 @onready var players_root: Node3D = $Players
 @onready var entities_root: Node3D = $WorldEntities
@@ -19,6 +22,7 @@ var _animal_records := {}
 
 
 func _ready() -> void:
+	$CanvasLayer.add_child(_sense)
 	if WorldSaveManager.in_ocean():
 		_configure_ocean_view()
 	else:
@@ -50,13 +54,7 @@ func _populate_vertical_slice_entities() -> void:
 	var geyser_coords := [Vector2(-10.0, -7.0), Vector2(-8.0, 5.0), Vector2(-13.0, 0.0)]
 	for idx in range(geyser_coords.size()):
 		var pt: Vector2 = geyser_coords[idx]
-		var g := HydrothermalGeyser.new()
-		g.vent_id = "shelf_%d" % idx
-		g.phase_offset = 0.0 if idx == 1 else (idx + 1) * 2.1
-		g.position = Vector3(pt.x, $DevonianTidalShore.basin.height_at(pt.x, pt.y) - 0.1, pt.y)
-		if WorldSaveManager.in_ocean():
-			g.launch_impulse *= 0.16
-		entities_root.add_child(g)
+		_add_vent("shelf_%d" % idx, pt, 0.0 if idx == 1 else (idx + 1) * 2.1)
 
 	# Spawn 18 collectible Nutrient Spores across water and shoreline
 	for i in range(18):
@@ -101,19 +99,14 @@ func _populate_vertical_slice_entities() -> void:
 			# Stable mantle colors let a player recognize these individuals across visits.
 			ai.mantle_color = Color("#769ba4") if i == 1 else Color("#54978a")
 		if WorldSaveManager.in_ocean():
+			ai.budding = i == 2
 			ai.ocean_size = 0.16 + 0.045 * i
 			ai.scale = Vector3.ONE * ai.ocean_size
 			ai.cruise_speed *= ai.ocean_size
 			ai.position.y = $DevonianTidalShore.basin.height_at(ai.position.x, ai.position.z) + 0.48
 			if ai.forage_site.is_finite():
 				ai.forage_site = ai.position
-		var record = _animal_records.get(str(ai.name), {})
-		if record is Dictionary:
-			if record.get("memory") is Dictionary:
-				ai.vent_memory = record.memory.duplicate()
-			var pos = record.get("position", [])
-			if pos is Array and pos.size() == 3:
-				ai.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		ai.restore_history(_animal_records.get(str(ai.name), {}))
 		entities_root.add_child(ai)
 
 
@@ -126,6 +119,7 @@ func _spawn_peer_creature(peer_id: int) -> void:
 	rig.name = str(peer_id)
 	var saved := WorldSaveManager.load_player_state("peer_%d" % peer_id)
 	rig.ocean_life = WorldSaveManager.in_ocean()
+	rig.remembered_vents = saved.get("remembered_vents", {}).duplicate()
 	if rig.ocean_life:
 		rig.nutrition = clampf(saved.get("nutrition", 0.0), 0.0, CreatureRig.ADULT_NUTRITION)
 		rig.swim_height = float(saved.get("swim_height", 0.40))
@@ -197,6 +191,7 @@ func _on_save_pressed() -> void:
 				"pos": [child.global_position.x, child.global_position.y, child.global_position.z],
 				"ep": child.evolution_points,
 				"nutrition": child.nutrition,
+				"remembered_vents": child.remembered_vents,
 				"swim_height": child.swim_height,
 				"hydration": child.hydration,
 				"dna": child.active_dna.to_dict() if child.active_dna else {},
@@ -217,13 +212,23 @@ func _refresh_hud(extra: String = "") -> void:
 
 func _physics_process(delta: float) -> void:
 	observation_left = maxf(0.0, observation_left - delta)
+	var player := players_root.get_node_or_null(str(multiplayer.get_unique_id())) as CreatureRig
+	if not player:
+		_sense.hide()
+		return
 	if WorldSaveManager.in_ocean():
-		var player := players_root.get_node_or_null("1") as CreatureRig
-		if player:
-			var current_cell := OceanBasin.cell(player.position)
-			if current_cell != _shoal_cell:
-				_shoal_cell = current_cell
-				_stream_foragers(current_cell)
+		var current_cell := OceanBasin.cell(player.position)
+		if current_cell != _shoal_cell:
+			_shoal_cell = current_cell
+			_stream_foragers(current_cell)
+			_stream_vents(current_cell)
+			_encounters.stream_young(current_cell, entities_root, _animal_records)
+		if multiplayer.is_server():
+			_encounters.update(delta, entities_root, player, _animal_records)
+	if player.senses_heat:
+		_sense.sense(player, get_tree().get_nodes_in_group("thermal_vents"))
+	else:
+		_sense.hide()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -310,6 +315,16 @@ func _configure_ocean_view() -> void:
 	env.fog_light_color = env.background_color
 	env.fog_light_energy = 1.0
 	env.fog_sky_affect = 1.0
+	var call_button := Button.new()
+	call_button.name = "CallButton"
+	call_button.text = "Call"
+	call_button.tooltip_text = "Social call (C)"
+	call_button.focus_mode = Control.FOCUS_NONE
+	$CanvasLayer/HudPanel.add_child(call_button)
+	call_button.pressed.connect(func():
+		var player := players_root.get_node_or_null(str(multiplayer.get_unique_id())) as CreatureRig
+		if player:
+			player.social_call())
 	for up in [true, false]:
 		var button := Button.new()
 		button.text = "↑" if up else "↓"
@@ -328,8 +343,7 @@ func _set_depth(amount: float) -> void:
 		rig.depth_control = amount
 
 func _remember_animal(animal: AICreatureAgent) -> void:
-	var p := animal.position
-	_animal_records[str(animal.name)] = {"position": [p.x, p.y, p.z], "memory": animal.vent_memory.duplicate()}
+	_animal_records[str(animal.name)] = animal.history()
 
 
 func _stream_foragers(center: Vector2i) -> void:
@@ -358,11 +372,8 @@ func _stream_foragers(center: Vector2i) -> void:
 			animal.paddle_carrier = rng.randf() < 0.45
 			animal.position = Vector3(wx, OceanWater.bed(wx, wz, seed_value) + 0.46, wz)
 			animal.forage_site = animal.position
-			var record: Dictionary = _animal_records.get(tag, {})
-			if record.has("position"):
-				var p: Array = record.position
-				animal.position = Vector3(p[0], p[1], p[2])
-				animal.vent_memory = record.get("memory", {}).duplicate()
+			animal.budding = rng.randf() < 0.30
+			animal.restore_history(_animal_records.get(tag, {}))
 			entities_root.add_child(animal)
 			_wandering_animals[key] = animal
 	for key in _wandering_animals.keys():
@@ -372,3 +383,39 @@ func _stream_foragers(center: Vector2i) -> void:
 				_remember_animal(animal)
 				animal.queue_free()
 			_wandering_animals.erase(key)
+
+
+func _add_vent(tag: String, site: Vector2, phase: float) -> HydrothermalGeyser:
+	var vent := HydrothermalGeyser.new()
+	vent.vent_id = tag
+	vent.phase_offset = phase
+	vent.position = Vector3(site.x, $DevonianTidalShore.basin.height_at(site.x, site.y) - 0.1, site.y)
+	if WorldSaveManager.in_ocean():
+		vent.launch_impulse *= 0.16
+	entities_root.add_child(vent)
+	vent.add_to_group("thermal_vents")
+	return vent
+
+
+func _stream_vents(center: Vector2i) -> void:
+	# One offset chimney per three-by-three patch. The opening shelf already has three.
+	var keep := {}
+	var radius := OceanBasin.RADIUS
+	for z in range(center.y - radius, center.y + radius + 1):
+		for x in range(center.x - radius, center.x + radius + 1):
+			var key := Vector2i(x, z)
+			if posmod(x, 3) != 0 or posmod(z, 3) != 0 or key == Vector2i.ZERO:
+				continue
+			keep[key] = true
+			if _outer_vents.has(key):
+				continue
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([int(WorldSaveManager.active_world_meta.seed), x, z, "vent"])
+			var site := (Vector2(key) + Vector2(rng.randf_range(0.18, 0.82), rng.randf_range(0.18, 0.82))) * OceanBasin.TILE
+			_outer_vents[key] = _add_vent("basin_%d_%d" % [x, z], site, rng.randf_range(0, 7))
+	for key in _outer_vents.keys():
+		if not keep.has(key):
+			var vent: HydrothermalGeyser = _outer_vents[key]
+			entities_root.remove_child(vent)
+			vent.queue_free()
+			_outer_vents.erase(key)
