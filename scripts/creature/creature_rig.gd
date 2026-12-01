@@ -101,7 +101,7 @@ func _apply_ocean_size(new_size: float) -> void:
 func _frame_player() -> void:
 	var arm := $SpringArm3D as SpringArm3D
 	var basis := arm.basis.orthonormalized()
-	var wide := (1.35 + 3.6 * body_size) / body_size if ocean_life else 6.5
+	var wide := (2.8 + 4.0 * body_size) / body_size if ocean_life else 6.5
 	var distance := lerpf(2.4, wide, smoothstep(20.0, 60.0, camera.fov))
 	var slopes := Framing.slopes_for(camera, Vector2(0.84, 0.67))
 	var eye := framing.camera_position(basis, slopes, distance) * body_size
@@ -811,7 +811,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func social_call() -> void:
 	var power := float(derived_stats.get("social", 10.0))
-	GameEventBus.social_call_emitted.emit(name, global_position, 10.0 + power * 0.25, power)
+	var radius := (26.0 if ocean_life else 10.0) + power * 0.25
+	GameEventBus.social_call_emitted.emit(name, global_position, radius, power)
 
 
 func _physics_process(delta: float) -> void:
@@ -853,15 +854,19 @@ func _physics_process(delta: float) -> void:
 		atp_stamina = minf(100.0, atp_stamina + 16.0 * delta)
 
 	var flow := Vector3.ZERO
+	var stroke := dir * spd
 	if ocean_life:
 		var maturity := clampf(nutrition / ADULT_NUTRITION, 0.0, 1.0)
-		spd *= lerpf(0.024, 0.28, maturity)
+		# One length is the torso from snout to tail, in this creature's world scale.
+		var length := 1.85 * active_dna.spine_length_scale * body_size
+		spd *= length * lerpf(0.64, 0.90, maturity) / 12.0
+		stroke = OceanWater.stroke(self, dir * spd, delta, sprinting)
 		var seed_value := int(WorldSaveManager.active_world_meta.get("seed", 0))
 		flow = OceanWater.current(global_position, seed_value) * lerpf(1.0, 0.28, maturity)
 		var bed_y := OceanWater.bed(global_position.x, global_position.z, seed_value)
 		var height_input := clampf(depth_control + Input.get_axis("swim_down", "swim_up"), -1.0, 1.0)
 		var upper := water_level_y - bed_y - 0.2 - body_size * 0.9
-		swim_height = clampf(swim_height + height_input * delta * (0.7 + maturity), 0.22, upper)
+		swim_height = clampf(swim_height + height_input * delta * spd, 0.22, upper)
 		var target_y := bed_y + swim_height + maturity * 0.20
 		velocity.y += (clampf((target_y - global_position.y) * 8.0, -5.0, 5.0) - velocity.y * 4.0) * delta
 	elif is_submerged:
@@ -869,8 +874,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= 9.81 * delta
 
-	velocity.x = lerpf(velocity.x, dir.x * spd + flow.x, minf(1.0, 8.0 * delta))
-	velocity.z = lerpf(velocity.z, dir.z * spd + flow.z, minf(1.0, 8.0 * delta))
+	var response := 1.0 - exp(-delta * 4.0) if ocean_life else minf(1.0, 8.0 * delta)
+	velocity.x = lerpf(velocity.x, stroke.x + flow.x, response)
+	velocity.z = lerpf(velocity.z, stroke.z + flow.z, response)
 	move_and_slide()
 	water_motion = get_real_velocity() - flow
 	if powered_swim.has_connections() and body_depth > 0.0 and not is_on_floor() and dir.length_squared() > 0.01:
@@ -879,7 +885,7 @@ func _physics_process(delta: float) -> void:
 		if absf(travel.y) < 2.0 and travel.dot(dir.normalized()) > minf(0.35, spd * 0.30) and Vector2(travel.x, travel.z).length() <= spd * 1.1:
 			powered_swim.emit(delta)
 
-	if dir.length() > 0.1:
+	if not ocean_life and dir.length() > 0.1:
 		var target_yaw := atan2(dir.x, dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 8.0 * delta)
 
@@ -895,7 +901,11 @@ func animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
 	var effort := clampf((speed + absf(turn_rate) * 0.35) / 3.0, 0.0, 1.0)
 	var swimming := is_submerged and not grounded
 	water_stroke = move_toward(water_stroke, 1.0 if swimming else 0.0, delta * 3.5)
-	gait_phase = fmod(gait_phase + delta * (2.4 if swimming else 0.0) + delta * minf(speed * 7.0 / stride_scale + absf(turn_rate) * 6.0, 26.0), TAU)
+	var cadence := (2.4 if swimming else 0.0) + minf(speed * 7.0 / stride_scale + absf(turn_rate) * 6.0, 26.0)
+	if swimming and (ocean_life or (driven_by_agent and WorldSaveManager.in_ocean())):
+		var forward_speed := Vector2(motion.x, motion.z).length() / (1.85 * active_dna.spine_length_scale)
+		cadence = 0.9 + 3.2 * minf(forward_speed, 3.0) + 0.65 * absf(turn_rate)
+	gait_phase = fmod(gait_phase + delta * cadence, TAU)
 	# The skeleton is a common visual parent for both legacy and surface-mounted parts.
 	var response := 1.0 - exp(-12.0 * delta)
 	var sway := sin(gait_phase) * effort

@@ -3,10 +3,12 @@ extends Node
 var world
 var player: CreatureRig
 var frame := 0
+var answered := false
 var start := Vector3.ZERO
 
 
 func _ready() -> void:
+	seed(9271)
 	WorldSaveManager.create_world("Ocean film %d" % Time.get_ticks_usec(), "res://resources/ecology/sanctuary_diversity.tres", 9271, true, "ocean")
 	world = preload("res://scenes/world/biome_world.tscn").instantiate()
 	add_child(world)
@@ -16,13 +18,16 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	frame += 1
+	if frame == 70:
+		world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
+		answered = is_instance_valid(world._echo.respondent)
 	if frame == 232:
 		player.touch_navigation.movement = Vector2(0.48, -0.32)
 	if frame == 325:
 		player.touch_navigation.movement = Vector2.ZERO
-	if frame == 360:
+	if frame == 432:
 		set_physics_process(false)
-		var ok := player.nutrition > 0 and player.body_size > 0.08 and player.position.distance_to(start) > 1.0
+		var ok := answered and player.nutrition > 0 and player.body_size > 0.08 and player.position.distance_to(start) > 1.0
 		var output := OS.get_environment("LUCA_QA_OUTPUT")
 		if output != "" and DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw

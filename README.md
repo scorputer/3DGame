@@ -29,6 +29,26 @@ and DNA. Swim away from the opening to find more seafloor, food and foragers.
 The basin's rounded basalt outcrops and fine sediment are an early-ocean art
 direction. Growth and current response use gameplay scales.
 
+### Finding a swimmer and reading its pace
+
+Two wild foragers feed within sight of a fresh ocean hatch. In an existing
+ocean, press **C** or tap **Call**. A pale ripple follows the closest animal
+that answers. At the edge of the view, a chevron points toward it. The
+respondent swims toward you. A frightened or courting animal can decline.
+The blue-white ring on the thermal sense dial still indicates your home vent.
+
+Ordinary swimming is measured through the water in torso lengths per second.
+A default adult cruises near 0.9 lengths/s. A hatchling travels less distance
+per stroke and the current carries it farther. Steering rotates the body into
+a turn. Hold **Space** while swimming for an ATP-funded sprint.
+
+Modern plankton provide a scale reference. Nielsen and Kiørboe observed
+0.6–11 body lengths/s across the dinoflagellates they filmed. Van Duren and
+Videler measured 2–6 mm/s during foraging and peaks of 80 mm/s during escape
+in a copepod. The game's cruise, turn rate and burst duration are playtest
+choices for its fictional body plans. [Dinoflagellate measurements](https://pmc.ncbi.nlm.nih.gov/articles/PMC4579469/).
+[Copepod measurements](https://doi.org/10.1242/jeb.00079).
+
 ### Thermal pits and ocean encounters
 
 In the **Creature Lab**, open **Senses**, select **Thermal pit**, and tap the body.

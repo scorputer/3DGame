@@ -47,7 +47,7 @@ func _configure_adaptive_steps() -> void:
 	if WorldSaveManager.in_ocean():
 		steps = [
 			{"id": "feed", "title": "First waters", "instruction": "Let the current carry you to green food. Steer with WASD or drag. R / V changes depth.", "target": 3},
-			{"id": "call", "title": "Other swimmers", "instruction": "Call with C near a forager, or explore the seafloor.", "target": 1},
+			{"id": "call", "title": "Other swimmers", "instruction": "Tap Call or press C. Follow the pale ripple toward the swimmer that answers.", "target": 1},
 			{"id": "done", "title": "Open ocean", "instruction": "Feeding grows your body and strengthens your swimming stroke.", "target": 1},
 		]
 		_beacon.hide()

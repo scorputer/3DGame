@@ -129,7 +129,8 @@ def main():
     )
     extra_gates = []
     for scene, marker in (("creature_framing", "FRAMING"),
-                          ("ocean_encounters", "OCEAN ENCOUNTERS")):
+                          ("ocean_encounters", "OCEAN ENCOUNTERS"),
+                          ("first_swim", "FIRST SWIM")):
         extra_gates.append(run(
             scene, [GODOT, "--headless", "--fixed-fps", "60",
                     f"res://tests/{scene}.tscn"],

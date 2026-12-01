@@ -80,7 +80,11 @@ func _run() -> void:
 	checks.assert_true(absf(initial_height - player.swim_height) < 0.06, "Touch descent returns to the earlier depth")
 	await _place(55, 2.1, 2.2)
 	Input.action_press("move_right")
-	await _ticks(120)
+	# A newly tuned slow cruise takes longer to cover the same three world units.
+	for step in range(20):
+		await _ticks(30)
+		if player.position.x > 58.0:
+			break
 	Input.action_release("move_right")
 	checks.assert_true(player.position.x > 58.0 and not _cast_down(player.position.x, player.position.z).is_empty(), "Player swims through the old positive map edge with terrain beneath")
 	for far in [Vector2(-84.001, 56.001), Vector2(140.001, -111.999), Vector2(-280.001,-280.001)]:

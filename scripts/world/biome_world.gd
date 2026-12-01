@@ -11,6 +11,7 @@ var _shoal_cell := Vector2i(2147483647, 2147483647)
 var _wandering_animals := {}
 var _outer_vents := {}
 var _sense := preload("res://scripts/world/thermal_sense.gd").new()
+var _echo: Control
 var _animal_records := {}
 var _encounters := preload("res://scripts/world/ocean_encounters.gd").new()
 
@@ -25,6 +26,9 @@ func _ready() -> void:
 	$CanvasLayer.add_child(_sense)
 	if WorldSaveManager.in_ocean():
 		_configure_ocean_view()
+		_echo = preload("res://scripts/world/call_echo.gd").new()
+		$CanvasLayer.add_child(_echo)
+		GameEventBus.social_call_emitted.connect(_ocean_call)
 	else:
 		var shore_env := ($WorldEnvironment.environment as Environment).duplicate() as Environment
 		$WorldEnvironment.environment = shore_env
@@ -99,6 +103,15 @@ func _populate_vertical_slice_entities() -> void:
 			# Stable mantle colors let a player recognize these individuals across visits.
 			ai.mantle_color = Color("#769ba4") if i == 1 else Color("#54978a")
 		if WorldSaveManager.in_ocean():
+			# Two feeding residents cross the default view at the hatchling's depth.
+			# Saved positions are restored below, including animals that moved on.
+			if i in [1, 2]:
+				var offset := Vector2(0.60, -0.72) if i == 1 else Vector2(-0.72, -1.18)
+				ai.position.x = OceanWater.START.x + offset.x
+				ai.position.z = OceanWater.START.y + offset.y
+			elif ai.role == "predator":
+				ai.position.x = -15.0
+				ai.position.z = -9.0 if i == 0 else 8.0
 			ai.budding = i == 2
 			ai.ocean_size = 0.16 + 0.045 * i
 			ai.scale = Vector3.ONE * ai.ocean_size
@@ -318,7 +331,7 @@ func _configure_ocean_view() -> void:
 	var call_button := Button.new()
 	call_button.name = "CallButton"
 	call_button.text = "Call"
-	call_button.tooltip_text = "Social call (C)"
+	call_button.tooltip_text = "Call to a nearby animal (C). Follow the answering ripple."
 	call_button.focus_mode = Control.FOCUS_NONE
 	$CanvasLayer/HudPanel.add_child(call_button)
 	call_button.pressed.connect(func():
@@ -337,6 +350,27 @@ func _configure_ocean_view() -> void:
 		button.button_up.connect(_set_depth.bind(0.0))
 
 
+func _ocean_call(actor_id: String, origin: Vector3, radius: float, _power: float) -> void:
+	var caller := players_root.get_node_or_null(NodePath(actor_id)) as CreatureRig
+	if not caller:
+		return
+	var nearest: AICreatureAgent
+	var best := radius * radius
+	for animal: AICreatureAgent in get_tree().get_nodes_in_group("shore_animals"):
+		var distance := origin.distance_squared_to(animal.global_position)
+		if distance <= best and animal.can_answer():
+			nearest = animal
+			best = distance
+	if nearest:
+		# Leave time for a real approach at this animal's cruising speed.
+		var travel_time := sqrt(best) / maxf(nearest.cruise_speed * 0.40, 0.10)
+		nearest.answer_call(actor_id, clampf(travel_time + 10.0, 14.0, 115.0))
+	if caller.is_multiplayer_authority():
+		_echo.listen(nearest, caller.camera)
+		if not nearest:
+			GameEventBus.world_toast.emit("No answering call in earshot.")
+
+
 func _set_depth(amount: float) -> void:
 	var rig := players_root.get_node_or_null("1") as CreatureRig
 	if rig:
@@ -352,7 +386,8 @@ func _stream_foragers(center: Vector2i) -> void:
 	for z in range(center.y - 1, center.y + 2):
 		for x in range(center.x - 1, center.x + 2):
 			var key := Vector2i(x, z)
-			if maxi(absi(x), absi(z)) <= 1 or posmod(x + 2 * z + seed_value, 4) != 0:
+			# The four tiles touching the hatch already have a resident population.
+			if x in [-1, 0] and z in [-1, 0]:
 				continue
 			var tag := "ocean_forager_%d_%d" % [x, z]
 			if tag in WorldSaveManager.active_world_meta.get("consumed_animals", []):
@@ -381,6 +416,7 @@ func _stream_foragers(center: Vector2i) -> void:
 			var animal = _wandering_animals[key]
 			if is_instance_valid(animal) and not animal.is_queued_for_deletion():
 				_remember_animal(animal)
+				entities_root.remove_child(animal)
 				animal.queue_free()
 			_wandering_animals.erase(key)
 

@@ -31,11 +31,14 @@ var grazing_target: NutrientSpore
 var grazing_scan := 0.0
 var acquaintances := {}
 var last_caller := ""
+var greeting_phase := 0.0
 var greeted := ""
 var greeting_left := 0.0
 var wild_target: Node3D
 var hunt_rest := 0.0
 var hunt_seconds := 0.0
+var burst_left := 0.0
+var was_chasing := false
 var partner: AICreatureAgent
 var courtship_time := 0.0
 var budding := false
@@ -59,7 +62,8 @@ const CREATURE_SCENE := preload("res://scenes/creature/creature_rig.tscn")
 
 func _ready() -> void:
 	add_to_group("shore_animals")
-	GameEventBus.social_call_emitted.connect(_on_social_call_heard)
+	if ocean_size >= 1.0:
+		GameEventBus.social_call_emitted.connect(_on_social_call_heard)
 	GameEventBus.bio_flash_triggered.connect(_on_bio_flash_seen)
 	_spawn_dna_body()
 	_pick_new_wander()
@@ -127,6 +131,11 @@ func _physics_process(delta: float) -> void:
 		social_bond_timer -= delta
 
 	var nearest_player := _find_nearest_player()
+	if ocean_size < 1.0 and social_bond_timer > 0.0:
+		for swimmer in get_tree().get_nodes_in_group("player_creatures"):
+			if str(swimmer.name) == last_caller:
+				nearest_player = swimmer
+				break
 	var rules := WorldSaveManager.active_ruleset
 	var is_sanctuary := rules != null and rules.zero_punishment_sandbox
 
@@ -195,10 +204,19 @@ func _physics_process(delta: float) -> void:
 		to_p.y = 0.0
 		desired_vel = to_p.normalized() * (cruise_speed * 1.25)
 	elif state == AIState.SOCIAL_ORBIT and nearest_player:
-		var offset := Vector3(cos(Time.get_ticks_msec() * 0.002), 0.0, sin(Time.get_ticks_msec() * 0.002)) * 3.5
+		greeting_phase += delta
+		var phase := greeting_phase
+		var offset: Vector3
+		if ocean_size < 1.0:
+			# Meet in the viewing direction, with a small side-to-side greeting.
+			var front := -nearest_player.camera.global_basis.z.slide(Vector3.UP).normalized()
+			offset = front * 0.9 + nearest_player.camera.global_basis.x * sin(phase * 0.6) * 0.45
+		else:
+			var angle := Time.get_ticks_msec() * 0.002
+			offset = Vector3(cos(angle), 0.0, sin(angle)) * 3.5
 		var to_orbit := (nearest_player.global_position + offset) - global_position
 		to_orbit.y = 0.0
-		desired_vel = to_orbit.normalized() * cruise_speed
+		desired_vel = (to_orbit.limit_length(1.0) if ocean_size < 1.0 else to_orbit.normalized()) * cruise_speed
 	elif state in [AIState.CURIOUS_INSPECT, AIState.GREET] and nearest_player:
 		var to_p := nearest_player.global_position - global_position
 		to_p.y = 0.0
@@ -227,11 +245,24 @@ func _physics_process(delta: float) -> void:
 	launch_seconds = maxf(0.0, launch_seconds - delta)
 	var ocean_flow := Vector3.ZERO
 	if ocean_size < 1.0:
+		var chasing := state in [AIState.FLEE, AIState.STALK_PREDATE, AIState.AVOID_VENT]
+		if chasing and not was_chasing:
+			burst_left = 0.72
+		was_chasing = chasing
+		burst_left = maxf(0.0, burst_left - delta) if chasing else 0.0
+		var effort := 0.40 * _rig_visual.active_dna.spine_length_scale
+		if chasing:
+			effort *= 1.60 if burst_left > 0.0 else 0.86
+		desired_vel = OceanWater.stroke(self, desired_vel * effort, delta, burst_left > 0.0)
 		ocean_flow = OceanWater.current(global_position, int(WorldSaveManager.active_world_meta.seed)) * (1.0 - ocean_size)
 		# A feeding swimmer can hold station for the final body length of a bite.
 		var hold := 0.0
 		if grazing and forage_site.is_finite():
-			hold = 1.0 - smoothstep(0.2, 1.1, position.distance_to(forage_site))
+			hold = 1.0 - smoothstep(0.45, 2.8, position.distance_to(forage_site))
+		elif state == AIState.SOCIAL_ORBIT:
+			# A caller and respondent drift together while closing the distance.
+			var maturity := clampf(nearest_player.nutrition / CreatureRig.ADULT_NUTRITION, 0.0, 1.0)
+			ocean_flow = OceanWater.current(nearest_player.position, int(WorldSaveManager.active_world_meta.seed)) * lerpf(1.0, 0.28, maturity)
 		desired_vel += ocean_flow * (1.0 - hold)
 	var steering := 1.0 - exp(-delta * (0.7 if launch_seconds > 0.0 else 4.0))
 	velocity.x = lerpf(velocity.x, desired_vel.x, steering)
@@ -246,7 +277,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= 9.81 * delta
 	move_and_slide()
-	if Vector2(velocity.x, velocity.z).length() > 0.25:
+	if ocean_size >= 1.0 and Vector2(velocity.x, velocity.z).length() > 0.25:
 		rotation.y = lerp_angle(rotation.y, atan2(velocity.x, velocity.z), 1.0 - exp(-6.0 * delta))
 	_rig_visual.animate_motion(delta, (get_real_velocity() - ocean_flow) / ocean_size, is_on_floor())
 
@@ -264,18 +295,26 @@ func perceives(point: Vector3, radius: float, target: CollisionObject3D = null) 
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
+func can_answer() -> bool:
+	var rules := WorldSaveManager.active_ruleset
+	if is_queued_for_deletion() or (role != "forager" and (rules == null or not rules.zero_punishment_sandbox)):
+		return false
+	return ocean_size >= 1.0 or (not is_instance_valid(wild_target) and stun_timer <= 0.0 and not is_instance_valid(partner))
+
+
 func _on_social_call_heard(actor_id: String, call_pos: Vector3, radius: float, _social_power: float) -> void:
-	if global_position.distance_to(call_pos) <= radius:
-		var rules := WorldSaveManager.active_ruleset
-		if role == "forager" or (rules and rules.zero_punishment_sandbox):
-			if ocean_size < 1.0 and (is_instance_valid(wild_target) or stun_timer > 0.0):
-				return
-			if social_bond_timer <= 0.0:
-				acquaintances[actor_id] = mini(2, int(acquaintances.get(actor_id, 0)) + 1)
-			last_caller = actor_id
-			social_bond_timer = 14.0
-			GameEventBus.species_encountered.emit(actor_id, role, "symbiotic_bond")
-			GameEventBus.world_toast.emit("A nearby %s harmonized with your social call!" % role)
+	if global_position.distance_to(call_pos) <= radius and can_answer():
+		answer_call(actor_id)
+
+
+func answer_call(actor_id: String, duration: float = 14.0) -> void:
+	if social_bond_timer <= 0.0:
+		acquaintances[actor_id] = mini(2, int(acquaintances.get(actor_id, 0)) + 1)
+	last_caller = actor_id
+	social_bond_timer = duration
+	greeting_phase = 0.0
+	GameEventBus.species_encountered.emit(actor_id, role, "symbiotic_bond")
+	GameEventBus.world_toast.emit("A %s answers your call." % role)
 
 
 func _on_bio_flash_seen(_actor_id: String, flash_pos: Vector3, radius: float) -> void:
