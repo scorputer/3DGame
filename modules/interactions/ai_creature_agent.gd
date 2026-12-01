@@ -27,6 +27,8 @@ var _rig_visual: CreatureRig = null
 var ocean_size := 1.0
 var paddle_carrier := false
 var feeding_pause := 0.0
+var grazing_target: NutrientSpore
+var grazing_scan := 0.0
 var acquaintances := {}
 var last_caller := ""
 var greeted := ""
@@ -150,7 +152,7 @@ func _physics_process(delta: float) -> void:
 			state = AIState.GREET
 		elif ocean_size >= 1.0 and role == "predator" and not is_sanctuary and dist < 11.0:
 			state = AIState.STALK_PREDATE
-		elif dist < 7.5 and is_sanctuary and not paddle_carrier:
+		elif dist < 7.5 and is_sanctuary and not paddle_carrier and (ocean_size >= 1.0 or role == "predator" or meals >= 3):
 			state = AIState.CURIOUS_INSPECT
 		else:
 			state = AIState.FORAGE
@@ -158,14 +160,23 @@ func _physics_process(delta: float) -> void:
 		state = AIState.FORAGE
 
 	var desired_vel := Vector3.ZERO
-	if (paddle_carrier or (ocean_size < 1.0 and role == "forager" and meals < 3)) and state == AIState.FORAGE:
-		# Follow real food so a nearby player can observe a meal.
-		var nearest_food: Node3D = null
-		for food: Node3D in get_tree().get_nodes_in_group("nutrient_spores"):
-			if nearest_food == null or global_position.distance_squared_to(food.global_position) < global_position.distance_squared_to(nearest_food.global_position):
-				nearest_food = food
-		if nearest_food:
-			forage_site = nearest_food.global_position
+	var grazing := state == AIState.FORAGE and (paddle_carrier or (ocean_size < 1.0 and role == "forager" and meals < 3))
+	if grazing:
+		grazing_scan -= delta
+		if grazing_scan <= 0.0 or not is_instance_valid(grazing_target):
+			grazing_scan = 0.45
+			grazing_target = null
+			var best := INF
+			for food: NutrientSpore in get_tree().get_nodes_in_group("nutrient_spores"):
+				var distance := global_position.distance_squared_to(food.global_position)
+				if distance < best and not food.is_queued_for_deletion():
+					grazing_target = food
+					best = distance
+		if is_instance_valid(grazing_target):
+			forage_site = grazing_target.global_position
+			# A drifting patch can already overlap the animal when its bite recovers.
+			if ocean_size < 1.0 and feeding_pause <= 0.0 and grazing_target.overlaps_body(self):
+				grazing_target._on_body_entered(self)
 	if state == AIState.FLEE:
 		var away := (global_position - wild_target.global_position).slide(Vector3.UP)
 		desired_vel = away.normalized() * cruise_speed * 1.55
@@ -217,7 +228,11 @@ func _physics_process(delta: float) -> void:
 	var ocean_flow := Vector3.ZERO
 	if ocean_size < 1.0:
 		ocean_flow = OceanWater.current(global_position, int(WorldSaveManager.active_world_meta.seed)) * (1.0 - ocean_size)
-		desired_vel += ocean_flow
+		# A feeding swimmer can hold station for the final body length of a bite.
+		var hold := 0.0
+		if grazing and forage_site.is_finite():
+			hold = 1.0 - smoothstep(0.2, 1.1, position.distance_to(forage_site))
+		desired_vel += ocean_flow * (1.0 - hold)
 	var steering := 1.0 - exp(-delta * (0.7 if launch_seconds > 0.0 else 4.0))
 	velocity.x = lerpf(velocity.x, desired_vel.x, steering)
 	velocity.z = lerpf(velocity.z, desired_vel.z, steering)

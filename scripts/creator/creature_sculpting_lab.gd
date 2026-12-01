@@ -769,7 +769,7 @@ func _refresh_part_card() -> void:
 			impacts.append(("%s %+.2f" if stat == "drag" else "%s %+.0f") % [title, float(part[stat])])
 	lines.append("\n".join(impacts))
 	if kind == "thermal_pit":
-		lines.append("Amber arc points toward nearby heat. A pale ring remembers the first vent you approach.")
+		lines.append("Amber arc points toward nearby heat. A pale ring points back to your home vent field.")
 	if part.has("diet"):
 		lines.append("Food efficiency")
 		lines.append("Spores   %.0f%%" % (part.diet.spores * 100.0))

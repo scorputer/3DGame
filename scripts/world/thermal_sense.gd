@@ -1,6 +1,6 @@
 extends Control
 ## An amber fan points up the local heat gradient. A hollow cyan bead points to
-## the first familiar vent even after its terrain has streamed out of view.
+## the home vent field. A distant adult can acquire the organ after leaving home.
 const RANGE := 28.0
 const RECOGNITION_RADIUS := 9.0
 const WARM := Color("#ffbd68")
@@ -40,11 +40,14 @@ func sense(player: CreatureRig, vents: Array[Node]) -> void:
 	if not visible:
 		return
 	var nearest: HydrothermalGeyser
+	var natal: HydrothermalGeyser
 	var distance := RANGE
 	for node in vents:
 		var vent := node as HydrothermalGeyser
 		if not vent or vent.is_queued_for_deletion():
 			continue
+		if vent.vent_id == "shelf_1" and player.ocean_life:
+			natal = vent
 		var d := player.global_position.distance_to(vent.global_position)
 		if d < distance:
 			distance = d
@@ -54,8 +57,9 @@ func sense(player: CreatureRig, vents: Array[Node]) -> void:
 	var lineage := player.active_dna.lineage_id
 	if lineage.is_empty():
 		lineage = "resident"
-	if nearest and distance <= RECOGNITION_RADIUS and not player.remembered_vents.has(lineage):
-		var p := nearest.global_position
+	var home := natal if natal else (nearest if distance <= RECOGNITION_RADIUS else null)
+	if home and not player.remembered_vents.has(lineage):
+		var p := home.global_position
 		player.remembered_vents[lineage] = [p.x, p.y, p.z]
 	var saved: Array = player.remembered_vents.get(lineage, [])
 	has_home = saved.size() == 3

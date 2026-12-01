@@ -59,6 +59,9 @@ func _sense() -> void:
 	player.position = _bed(50, 44)
 	await _ticks(4)
 	checks.assert_true(sense.warmth == 0.0 and sense.home_direction.length() > 0.9, "In cold water only the remembered bearing remains")
+	player.remembered_vents.clear()
+	await _ticks(2)
+	checks.assert_true(player.remembered_vents == memory, "An older save fitting the organ in distant cold water finds its natal shelf")
 	var direction: Vector2 = sense.home_direction
 	player.rotation.y += PI
 	await _ticks(2)
@@ -156,6 +159,28 @@ func _ecology() -> void:
 	checks.assert_eq(int(friend.acquaintances.get("1", -1)), int(familiar_before.get("1", -2)), "Disk reload restores the resident's recognition")
 
 
+func _observe_opening() -> void:
+	# Start a second ocean through its ordinary spawn path. Nobody places the
+	# actors, gives them food, or steers them into a pairing in this observation.
+	seed(9271)
+	WorldSaveManager.create_world("Wild families %d" % Time.get_ticks_usec(), SANCTUARY, 9271, true, "ocean")
+	DNAStorage.active_player_dna = null
+	_spawn()
+	var arrivals := {}
+	for step in range(180):
+		await _ticks(30)
+		for young in world._encounters.offspring.values():
+			if is_instance_valid(young):
+				var count: int = young.offspring_dna.parent_hashes.size()
+				if not arrivals.has(count):
+					arrivals[count] = (step + 1) * 0.5
+		if arrivals.has(1) and arrivals.has(2):
+			break
+	print("Unassisted birth observations (parent count: seconds) ", arrivals)
+	checks.assert_true(arrivals.has(2), "An ordinary Sanctuary hatch sees a wild pair reproduce without input")
+	checks.assert_true(arrivals.has(1), "An ordinary Sanctuary hatch sees a wild forager bud without input")
+
+
 func _run() -> void:
 	seed(9271)
 	slot = WorldSaveManager.create_world("Encounters %d" % Time.get_ticks_usec(), SANCTUARY, 9271, true, "ocean")
@@ -163,6 +188,9 @@ func _run() -> void:
 	_spawn()
 	await _sense()
 	await _ecology()
+	world.queue_free()
+	await _ticks(6)
+	await _observe_opening()
 	world.queue_free()
 	await TestSuiteBase.drain_audio(get_tree())
 	for failure in checks.failures:

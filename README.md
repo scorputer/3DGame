@@ -33,8 +33,8 @@ direction. Growth and current response use gameplay scales.
 
 In the **Creature Lab**, open **Senses**, select **Thermal pit**, and tap the body.
 In the ocean, an amber arc strengthens as you near a vent. The hollow pale bead
-points to the first vent your lineage approached with the organ. It moves to
-the center when you reach that site. The original field and the more widely
+points back to your original ocean vent field, even if you fitted the organ
+after drifting away. It moves to the center when you reach the familiar chimney. The original field and the more widely
 spaced chimneys farther out retain their locations when you return.
 
 In **Co-Evolutionary Web** and **Darwinian Crucible**, look for a plated hunter
