@@ -12,6 +12,13 @@ var walking := false
 
 
 func _input(event: InputEvent) -> void:
+	if walking and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if not _over_ui(event.position):
+			var camera := get_parent() as Camera3D
+			var direction := -1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+			camera.fov = clampf(camera.fov + direction * 5.0 * event.factor, 20.0, 90.0)
+			zoom_changed.emit(camera.fov)
+		return
 	if event is InputEventMagnifyGesture:
 		if not pinched and event.factor > 0.0 and not _over_ui(event.position):
 			var camera := get_parent() as Camera3D

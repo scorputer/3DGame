@@ -1,4 +1,4 @@
-# LUCA: Genesis to Cosmos — Godot 4.7.2 `v1.0.2-alpha`
+# LUCA: Genesis to Cosmos — Godot 4.7.2
 
 Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 decoupled specialist modules over a typed `GameEventBus`.
 
@@ -13,6 +13,61 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 1. Unzip and import `project.godot` in **Godot 4.7.2-stable**.
 2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Social Call, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
+
+## Early Ocean
+
+Choose **Early Ocean** in the lobby and press **Play or Resume Discovery (Solo)**.
+A new name starts a seeded, fully submerged basin. A saved name resumes its
+original habitat. The Lab preview also uses the selected starting habitat.
+Choose **Devonian Shore** for the amphibious terrain.
+
+The hatchling starts in a current that leads through a small feeding patch.
+WASD or a one-finger drag steers. Hold **R** or **V**, or the on-screen arrows,
+to rise or descend. Collecting food increases physical size, swimming speed and
+resistance to drift. **Save World** stores growth and depth along with position
+and DNA. Swim away from the opening to find more seafloor, food and foragers.
+The basin's rounded basalt outcrops and fine sediment are an early-ocean art
+direction. Growth and current response use gameplay scales.
+
+### Finding a swimmer and reading its pace
+
+Two wild foragers feed within sight of a fresh ocean hatch. In an existing
+ocean, press **C** or tap **Call**. A pale ripple follows the closest animal
+that answers. At the edge of the view, a chevron points toward it. The
+respondent swims toward you. A frightened or courting animal can decline.
+The blue-white ring on the thermal sense dial still indicates your home vent.
+
+Ordinary swimming is measured through the water in torso lengths per second.
+A default adult cruises near 0.9 lengths/s. A hatchling travels less distance
+per stroke and the current carries it farther. Steering rotates the body into
+a turn. Hold **Space** while swimming for an ATP-funded sprint.
+
+Modern plankton provide a scale reference. Nielsen and Kiørboe observed
+0.6–11 body lengths/s across the dinoflagellates they filmed. Van Duren and
+Videler measured 2–6 mm/s during foraging and peaks of 80 mm/s during escape
+in a copepod. The game's cruise, turn rate and burst duration are playtest
+choices for its fictional body plans. [Dinoflagellate measurements](https://pmc.ncbi.nlm.nih.gov/articles/PMC4579469/).
+[Copepod measurements](https://doi.org/10.1242/jeb.00079).
+
+### Thermal pits and ocean encounters
+
+In the **Creature Lab**, open **Senses**, select **Thermal pit**, and tap the body.
+In the ocean, an amber arc strengthens as you near a vent. The hollow pale bead
+points back to your original ocean vent field, even if you fitted the organ
+after drifting away. It moves to the center when you reach the familiar chimney. The original field and the more widely
+spaced chimneys farther out retain their locations when you return.
+
+In **Co-Evolutionary Web** and **Darwinian Crucible**, look for a plated hunter
+turning toward a nearby swimmer and the forager breaking away. **Sanctuary**
+is the quieter habitat for watching families. Use **Call** or **C** near a
+forager. Give it time to finish its response before calling again. On a later
+visit, a familiar animal swims up to greet you.
+
+Watch a food patch. Two well-fed wild foragers can approach and circle before
+a smaller swimmer appears. The filter-mouthed budding lineage can produce a
+young after three meals on its own. Young feed to grow. **Save World** keeps
+these individuals, their inherited DNA, and their memories. The player currently
+observes these wild births. Scroll or pinch to see small animals up close.
 
 ## Automated QA
 
@@ -38,9 +93,93 @@ Godot input, checks the active camera's projection and measures the spawned
 player's movement. Run it alone after importing the project with
 `godot --headless --fixed-fps 60 res://tests/mobile_touch.tscn`.
 
-In the creator, drag a part from the palette onto the torso. Symmetry adds its
-partner across the body. Drag a placed part by its base to reposition it, or
-select it and adjust Part Scale. Undo removes the last placement together with
+In the creator, select a pictured category, then a part. Drag it to the torso
+or tap the tile and then an open spot. The inspector shows per-part EP cost,
+added ATP per second of sprinting under the world's rules, and biomechanical
+modifiers. Mirror new placements applies to every part option. It creates two
+linked parts off-center or one on the midline. Existing pairs stay linked when
+the toggle changes. Double-click, double-tap, or hold a placed part to show its
+outline. Drag inside to move the socket. Grab a mint arrow and pull outward to
+stretch one axis or inward to shrink it. A corner changes two axes together.
+Grab the gold circular arrow and sweep around the center dot to twist the part.
+Its inspector also has six axis sliders and a reset. The finger on the handle
+owns that edit. The camera stays still when a second finger lands and after
+you lift. Start a pinch on open stage to zoom while keeping your selection.
+
+Tap bare torso skin or choose **Sculpt torso** to reveal the spine. Drag a dot
+to bend the body in the current viewing plane. Pull the selected section's gold
+arrow out or in to change its thickness. **Side view** separates the dots in
+profile. Orbit to bend from another angle, or use the inspector arrows to select
+closely spaced segments. **Reset segment** restores only the selected section.
+Tap empty space to clear the selection. Undo removes the last placement together with
 its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or
-skin retains the placement. The torso and mounted parts hold a fixed pose.
+skin retains the placement. The Lab holds the creature still for precise placement. In the world, legs alternate between planted and swinging phases, fins stroke in water, and skin-covered parts inherit the torso texture.
+
+
+### Meeting and mating
+
+Use **Call** and approach the replying animal. The first close greeting with each
+individual earns **6 EP** once per lineage in that world. A brief two-creature
+camera shot returns to your previous view. Pinch to take control sooner.
+Your first exchange samples a random pigment the donor actually expresses.
+Later first meetings have a 35% chance to share an uncollected pigment.
+The donor receives your markings. In the Lab, choose **Skin → Exchanged pigments**
+and tap a swatch to apply it to the selected color channel. In Discovery, an
+exchange with a paddle carrier can also teach that specialization.
+
+In **Discovery**, tap **Find mate**. When a receptive adult forager arrives,
+tap **Mate** and stay close for the short courtship. Then choose **Evolution Lab**.
+The offspring inherits the lineage and its mate's glow. Both parents are
+recorded in its DNA. The **Hatch** button shows upgrade cost and available EP.
+Each added part costs its listed price, including each member of a mirrored
+pair. A more expensive skin costs the difference. Reshaping and recoloring
+are free. **Return to world** discards the draft and keeps the visit for later.
+Hatching spends the EP, consumes the visit, and starts the offspring small.
+Free Play keeps the Lab available at any time.
+
+**Music** switches on *First Waters*, a looping ambient score. The setting
+carries between the Lab and the world. Calls, replies and exchange chimes play
+independently of music.
+
+### Discovery
+
+Choose **Play or Resume Discovery (Solo)** in the lobby. The world name selects
+the save. Twelve cumulative seconds of active swimming open the paddle fin in
+**Movement** for that lineage in that world. Walking and passive drifting do
+not count. Skin changes, renaming and further sculpting retain the discovery.
+Wild shelf paddlers already carry the fin. Swim alongside a visible paddler
+in the same direction for three cumulative seconds, or observe it eating a
+spore and eat a spore yourself within 30 seconds. In worlds with predation,
+press **E** or tap **Feed** within biting distance of a carrier to acquire
+its fin through dietary DNA. The discovery opens the part for that lineage.
+Fit it in the Lab. The paddle fin trades extra thrust for greater drag and sprint energy use.
+The lobby's regular Creature Lab has every part available for experimentation.
+
+The **Skin** square opens pictured texture samples. Choose **Body**, **Markings**
+or **Glow**, then use a swatch or **Custom color**. Custom pigments carry over to
+other textures and portable DNA. The Chief Scientist in **Creature totals**
+compares your current grip and drying resistance with the requirements for life on land.
+
+**Mouths** shows efficiency for spores and animal tissue. A Filter Mouth
+extracts 100% and 15%, respectively. A Serrated Mandible extracts 50% and
+95%. A creature with both uses its most efficient mouth for each food. A
+creature without a fitted mouth uses its basic 75% and 25% ratings. Efficiency
+determines the EP gained from the meal.
+
+### Shoreline encounter
+
+In Sanctuary, two foragers feed near the central vent. Its bubbles narrow and
+its rumble rises before an eruption. A stationary creature with planted legs
+can brace. Swimming or moving into the column catches the current. Skip the
+guide to experience the encounter through sound and motion.
+
+An individual must sense the warning and be launched to learn firsthand.
+Another can learn by seeing an experienced animal retreat and then seeing
+the same vent erupt. Rock geometry blocks sight. Save World preserves the
+individuals, their positions and their vent memories in this world.
+
+Run `tools/shoreline_replay.tscn` for a repeatable turn and water entry, or
+`tools/vent_replay.tscn` for a twenty-second observation of the shelf.
+The QA workflow records both clips and exercises the scene with sound muted,
+obstructed sight, bracing, launch, save/load, and different limb sizes.

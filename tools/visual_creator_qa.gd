@@ -53,6 +53,8 @@ func _press_key(key: Key) -> void:
 func _choose_chitin() -> void:
 	# Exercise the same focused button and menu keyboard events as a player.
 	var option := _lab.skin_option as OptionButton
+	_lab.skin_option.get_parent().get_node("BodyControls").button_pressed = true
+	await get_tree().process_frame
 	option.grab_focus()
 	_press_key(KEY_ENTER)
 	await get_tree().process_frame
@@ -111,12 +113,35 @@ func _run_visual_controls_suite() -> void:
 		get_tree().quit(1)
 		return
 
+	for kind in _lab.palette.portraits:
+		var portrait: Image = _lab.palette.portraits[kind].get_image()
+		if portrait == null or portrait.get_used_rect().get_area() < 250:
+			_failed += 1
+			printerr("[VisualQA FAIL] Empty portrait for ", kind)
+		else:
+			_passed += 1
+	_save(get_viewport().get_texture().get_image(), "palette_categories.png")
+	_lab.palette.show_skins()
+	await _wait_frames(4)
+	_save(get_viewport().get_texture().get_image(), "skin_palette.png")
+	_lab.palette.open_category("Movement")
+	await _wait_frames(4)
+	_save(get_viewport().get_texture().get_image(), "palette_options.png")
+	_lab.palette.choose("paddle_fin")
+	await _wait_frames()
+	_save(get_viewport().get_texture().get_image(), "paddle_fin.png")
+	_assert_visual_change("Paddle blade has a distinct portrait",
+		_lab.palette.portraits["fin"].get_image(), _lab.palette.portraits["paddle_fin"].get_image(), 0.03)
+	_lab.palette.show_categories()
 	var base_img := await _capture()
 	_save(base_img, "00_baseline_scales.png")
 
 	# 1. Test Skin PBR Archetype Control (Scales -> Chitin -> Biolum)
+	var scaled_limb: Image = _lab.palette.portraits["limb"].get_image()
 	await _choose_chitin()
 	var chitin_img := await _capture()
+	var chitin_limb: Image = _lab.palette.portraits["limb"].get_image()
+	_assert_visual_change("Limb tile inherits selected chitin", scaled_limb, chitin_limb, 0.01)
 	_save(chitin_img, "chitin_after_input.png")
 	_assert_visual_change("Control: Skin Archetype (Scales -> Chitin)", base_img, chitin_img, 0.005)
 
@@ -156,8 +181,8 @@ func _run_visual_controls_suite() -> void:
 	]
 	for p in presets:
 		_lab._on_skin_selected(int(p.get("skin", 1)))
-		_lab.working_dna.segment_radii = p.get("radii", [])
 		_lab._on_joints_changed(float(p.get("segs", 6)))
+		_lab.working_dna.segment_radii = p.get("radii", [])
 		_lab._on_length_changed(float(p.get("len", 1.0)))
 		_lab._on_arch_changed(float(p.get("arch", 0.0)))
 		_lab._on_girth_changed(float(p.get("girth", 1.0)))

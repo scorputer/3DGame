@@ -4,7 +4,9 @@ extends Node
 ## so any solo world can be hosted P2P or migrated to a dedicated server later.
 
 const WORLDS_ROOT := "user://worlds"
+const PADDLE_SWIM_SECONDS := 12.0
 
+var preview_habitat := "ocean"
 var active_world_id: String = ""
 var active_world_meta: Dictionary = {}
 var active_ruleset: EcologyRuleset = null
@@ -32,8 +34,13 @@ func list_saved_worlds() -> Array[Dictionary]:
 	return worlds
 
 
-func create_world(world_name: String, preset_path: String, seed_val: int = 0) -> String:
+func create_world(world_name: String, preset_path: String, seed_val: int = 0, discovery := false, habitat := "shore") -> String:
 	var clean_id := world_name.strip_edges().to_lower().replace(" ", "_")
+	if discovery:
+		# A separate namespace keeps a same-named Free Play save intact.
+		clean_id = "discovery-" + clean_id.sha256_text()
+		if load_world(clean_id):
+			return clean_id
 	if clean_id.is_empty():
 		clean_id = "luca_world_%d" % Time.get_unix_time_from_system()
 	var world_dir := "%s/%s" % [WORLDS_ROOT, clean_id]
@@ -46,10 +53,12 @@ func create_world(world_name: String, preset_path: String, seed_val: int = 0) ->
 
 	var actual_seed := seed_val if seed_val != 0 else randi()
 	var meta := {
+		"discovery": discovery,
+		"habitat": habitat,
 		"world_id": clean_id,
 		"world_name": world_name,
 		"seed": actual_seed,
-		"epoch": "Hadean_Devonian_Transition",
+		"epoch": "Early_Ocean" if habitat == "ocean" else "Hadean_Devonian_Transition",
 		"created_utc": Time.get_datetime_string_from_system(true),
 		"last_saved_utc": Time.get_datetime_string_from_system(true),
 		"atmosphere": {
@@ -75,6 +84,71 @@ func create_world(world_name: String, preset_path: String, seed_val: int = 0) ->
 	return clean_id
 
 
+func in_ocean() -> bool:
+	return active_world_meta.get("habitat", "shore") == "ocean"
+
+
+func in_discovery() -> bool:
+	return not active_world_id.is_empty() and active_world_meta.get("discovery", false)
+
+
+func register_lineage(dna: CreatureDNA) -> void:
+	if not active_world_id.is_empty() and dna != null and dna.lineage_id.is_empty():
+		dna.lineage_id = dna.recompute_hash()
+
+
+func shared_pigments(dna: CreatureDNA) -> Array:
+	var result := []
+	if dna == null:
+		return result
+	var ledger: Dictionary = active_world_meta.get("meetings", {})
+	var met: Dictionary = ledger.get(dna.lineage_id, {})
+	for color in met.values():
+		if color is String and not color.is_empty() and color not in result:
+			result.append(color)
+	return result
+
+
+func part_available(kind: String, dna: CreatureDNA) -> bool:
+	if kind != "paddle_fin" or not in_discovery():
+		return true
+	var progress: Dictionary = active_world_meta.get("swim_seconds", {})
+	return dna != null and float(progress.get(dna.lineage_id, 0.0)) >= PADDLE_SWIM_SECONDS
+
+
+func record_powered_swim(seconds: float, dna: CreatureDNA) -> void:
+	if not in_discovery() or dna == null or seconds <= 0.0:
+		return
+	register_lineage(dna)
+	var progress: Dictionary = active_world_meta.get("swim_seconds", {})
+	var before := float(progress.get(dna.lineage_id, 0.0))
+	if before >= PADDLE_SWIM_SECONDS:
+		return
+	var after := minf(PADDLE_SWIM_SECONDS, before + seconds)
+	progress[dna.lineage_id] = after
+	active_world_meta["swim_seconds"] = progress
+	if floori(before / 3.0) != floori(after / 3.0):
+		_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
+	if after >= PADDLE_SWIM_SECONDS:
+		unlock_paddle(dna, "Swimming")
+
+
+func unlock_paddle(dna: CreatureDNA, route: String) -> void:
+	if not in_discovery() or dna == null:
+		return
+	register_lineage(dna)
+	var sources: Dictionary = active_world_meta.get("fin_discoveries", {})
+	if sources.has(dna.lineage_id):
+		return
+	var progress: Dictionary = active_world_meta.get("swim_seconds", {})
+	progress[dna.lineage_id] = PADDLE_SWIM_SECONDS
+	active_world_meta["swim_seconds"] = progress
+	sources[dna.lineage_id] = route
+	active_world_meta["fin_discoveries"] = sources
+	_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
+	GameEventBus.world_toast.emit("%s revealed a paddle fin in Movement." % route)
+
+
 func load_world(world_id: String) -> bool:
 	var meta_path := "%s/%s/world_meta.json" % [WORLDS_ROOT, world_id]
 	var meta := _read_json(meta_path)
@@ -87,13 +161,15 @@ func load_world(world_id: String) -> bool:
 	return true
 
 
-func save_player_state(peer_key: String, state_dict: Dictionary) -> void:
+func save_player_state(peer_key: String, state_dict: Dictionary) -> bool:
 	if active_world_id.is_empty():
-		return
+		return false
 	var p_path := "%s/%s/players/%s.json" % [WORLDS_ROOT, active_world_id, peer_key]
-	_write_json(p_path, state_dict)
+	if not _write_json(p_path, state_dict):
+		return false
 	active_world_meta["last_saved_utc"] = Time.get_datetime_string_from_system(true)
 	_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
+	return true
 
 
 func load_player_state(peer_key: String) -> Dictionary:
@@ -102,11 +178,27 @@ func load_player_state(peer_key: String) -> Dictionary:
 	return _read_json("%s/%s/players/%s.json" % [WORLDS_ROOT, active_world_id, peer_key])
 
 
-func _write_json(path: String, data: Dictionary) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data, "	"))
-		f.close()
+func save_shore_animals(records: Dictionary) -> void:
+	if not active_world_id.is_empty():
+		_write_json("%s/%s/shore_animals.json" % [WORLDS_ROOT, active_world_id], records)
+
+
+func load_shore_animals() -> Dictionary:
+	if active_world_id.is_empty():
+		return {}
+	return _read_json("%s/%s/shore_animals.json" % [WORLDS_ROOT, active_world_id])
+
+
+func _write_json(path: String, data: Dictionary) -> bool:
+	var temporary := path + ".tmp"
+	var f := FileAccess.open(temporary, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(data, "\t"))
+	f.flush()
+	var ok := f.get_error() == OK
+	f.close()
+	return ok and DirAccess.rename_absolute(temporary, path) == OK
 
 
 func _read_json(path: String) -> Dictionary:

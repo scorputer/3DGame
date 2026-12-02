@@ -85,17 +85,23 @@ vec3 normal_from_height_chitin(vec2 p) {
 	return n * 0.5 + 0.5;
 }
 
-void fragment() {
-	// Pole-safe fade eliminates starburst UV pinching at snout (UV.y~0) and tail tip (UV.y~1)
-	float pole_mask = smoothstep(0.01, 0.09, UV.y) * smoothstep(0.99, 0.91, UV.y);
+// Dimensions are measured in the rest pose so scales stay on the moving skin.
+uniform vec2 skin_uv_scale = vec2(1.0);
+uniform vec2 skin_uv_origin = vec2(0.0);
+uniform bool torso_surface = true;
 
-	vec2 uv_noise = UV * 2.5;
+void fragment() {
+	vec2 skin_uv = skin_uv_origin + UV * skin_uv_scale;
+	// Pole-safe fade eliminates starburst UV pinching at snout (UV.y~0) and tail tip (UV.y~1)
+	float pole_mask = torso_surface ? smoothstep(0.01, 0.09, UV.y) * smoothstep(0.99, 0.91, UV.y) : 1.0;
+
+	vec2 uv_noise = skin_uv * 2.5;
 	float micro_noise = texture(albedo_noise_tex, uv_noise).r;
 	float r_noise = texture(roughness_noise_tex, uv_noise).r;
 	vec3 n_micro = texture(normal_noise_tex, uv_noise).rgb;
 
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.8);
-	float pulse = 0.78 + 0.22 * sin(TIME * 2.4 + UV.y * 8.0);
+	float pulse = 0.78 + 0.22 * sin(TIME * 2.4 + skin_uv.y * 8.0);
 
 	vec3 col = base_color;
 	vec3 n_map = vec3(0.5, 0.5, 1.0);
@@ -104,7 +110,7 @@ void fragment() {
 
 	if (skin_mode == 1) {
 		// OVERLAPPING SCALES: fine shingle pattern with subtle realistic contrast
-		vec2 p = UV * vec2(scale_density, scale_density * 1.45);
+		vec2 p = skin_uv * vec2(scale_density, scale_density * 1.45);
 		float h = scale_height(p);
 		float ao = mix(1.0, smoothstep(0.08, 0.58, h), pole_mask);
 		vec3 scale_col = mix(base_color * 0.62, mix(base_color, scale_highlight, smoothstep(0.55, 0.98, h) * 0.55), ao);
@@ -114,7 +120,7 @@ void fragment() {
 		emis = biolum_color * (fresnel * biolum_strength * 0.22 * pulse);
 	} else if (skin_mode == 4) {
 		// PLUMED FEATHERS
-		vec2 p = UV * vec2(scale_density * 0.85, scale_density * 0.65);
+		vec2 p = skin_uv * vec2(scale_density * 0.85, scale_density * 0.65);
 		float barbs = 0.0;
 		float shaft = 0.0;
 		float h = feather_height(p, barbs, shaft);
@@ -126,7 +132,7 @@ void fragment() {
 		emis = biolum_color * (fresnel * biolum_strength * 0.15 * pulse);
 	} else if (skin_mode == 2) {
 		// SEGMENTED CHITIN
-		vec2 p = UV * vec2(scale_density * 0.45, scale_density * 0.80);
+		vec2 p = skin_uv * vec2(scale_density * 0.45, scale_density * 0.80);
 		float seam = 0.0;
 		float h = chitin_height(p, seam);
 		vec3 c_col = mix(base_color, scale_highlight, clamp(h * 0.45 + micro_noise * 0.18, 0.0, 1.0));
@@ -137,11 +143,11 @@ void fragment() {
 		emis = biolum_color * (fresnel * biolum_strength * 0.18 * pulse);
 	} else if (skin_mode == 3) {
 		// BIOLUMINESCENT PORES: deep abyssal dermis + small varied photophores along lateral line
-		vec2 p = UV * vec2(scale_density * 1.2, scale_density * 1.2);
+		vec2 p = skin_uv * vec2(scale_density * 1.2, scale_density * 1.2);
 		vec2 id = floor(p);
 		vec2 f = fract(p) - 0.5;
 		float rnd = hash21(id);
-		float lateral = pow(abs(sin(UV.x * 6.28318)), 1.6);
+		float lateral = pow(abs(sin(skin_uv.x * 6.28318)), 1.6);
 		float radius = mix(0.06, 0.14, rnd);
 		float pore = smoothstep(radius, radius * 0.25, length(f)) * step(0.45, rnd) * lateral * pole_mask;
 		col = mix(base_color, scale_highlight, micro_noise * 0.25);

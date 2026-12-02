@@ -61,7 +61,8 @@ spawn_path = NodePath("../Players")
 [node name="HudPanel" type="HBoxContainer" parent="CanvasLayer" groups=["touch_ui"]]
 offset_left = 16.0
 offset_top = 12.0
-offset_right = 1240.0
+anchor_right = 1.0
+offset_right = -16.0
 offset_bottom = 48.0
 theme_override_constants/separation = 12
 
@@ -76,6 +77,10 @@ text = "3D Creature Lab"
 [node name="SaveButton" type="Button" parent="CanvasLayer/HudPanel"]
 layout_mode = 2
 text = "Save World"
+
+[node name="FeedButton" type="Button" parent="CanvasLayer/HudPanel"]
+visible = false
+text = "Feed (E)"
 
 [node name="DiegeticHUD" type="Control" parent="CanvasLayer"]
 layout_mode = 3

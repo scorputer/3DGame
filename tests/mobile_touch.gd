@@ -57,10 +57,62 @@ func _ready() -> void:
 	call_deferred("run")
 
 
+func _sprint_drain_per_second(creature: CreatureRig) -> float:
+	creature.atp_stamina = 100.0
+	creature._physics_process(1.0 / 60.0)
+	return (100.0 - creature.atp_stamina) * 60.0
+
+
+func _check_displayed_energy(lab) -> void:
+	var creature := preload("res://scenes/creature/creature_rig.tscn").instantiate() as CreatureRig
+	add_child(creature)
+	creature.set_physics_process(false)
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	var previous_rules := WorldSaveManager.active_ruleset
+	for rules in [
+		preload("res://resources/ecology/sanctuary_diversity.tres"),
+		preload("res://resources/ecology/darwinian_crucible.tres"),
+		preload("res://resources/ecology/coevolutionary_web.tres"),
+	]:
+		WorldSaveManager.active_ruleset = rules
+		for title in lab.palette.CATEGORIES:
+			lab.palette.open_category(title)
+			for kind in lab.palette.CATEGORIES[title]:
+				lab.palette.choose(kind)
+				var dna := CreatureDNA.create_default()
+				creature.apply_dna(dna)
+				var before := _sprint_drain_per_second(creature)
+				dna.parts.append({"part_id": kind, "side": 1})
+				creature.apply_dna(dna)
+				var additional := _sprint_drain_per_second(creature) - before
+				var displayed := -1.0
+				for line in str(lab.palette.details.text).split("\n"):
+					if line.begins_with("Sprint load"):
+						displayed = line.get_slice("+", 1).get_slice(" ", 0).to_float()
+				# The inspector rounds to hundredths, while gameplay uses full precision.
+				check(absf(displayed - additional) < 0.0056, "%s %s sprint cost matches gameplay" % [rules.resource_path.get_file(), kind])
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	WorldSaveManager.active_ruleset = previous_rules
+	creature.queue_free()
+
+
 func run() -> void:
+	WorldSaveManager.active_ruleset = null
 	var lab := CREATOR.instantiate()
 	add_child(lab)
 	await ticks(2)
+	var candidate := CreatureDNA.create_default()
+	check(lab.stats_label.text.contains("To evolve on land, raise land grip from 12 to 24."), "Scientist explains the starter's land requirement")
+	candidate.apply_skin_defaults("mucous")
+	var advice: String = lab._land_advice(candidate.compute_derived_stats())
+	check(advice.contains("land grip from 12 to 24") and advice.contains("drying resistance from 15% to 70%"), "Both unmet land requirements are named")
+	candidate.parts.append({"part_id": "limb"})
+	advice = lab._land_advice(candidate.compute_derived_stats())
+	check(advice.contains("To evolve on land, raise drying resistance from 15% to 70%.") and not advice.contains("grip"), "Adequate grip leaves only the skin requirement")
+	candidate.apply_skin_defaults("chitin")
+	check(lab._land_advice(candidate.compute_derived_stats()).begins_with("Land viable."), "Land-ready anatomy receives the affirmative assessment")
 	pinch("Creator")
 	var cam := get_viewport().get_camera_3d()
 	var magnitude := InputEventMagnifyGesture.new()
@@ -69,7 +121,37 @@ func run() -> void:
 	var old_fov := cam.fov
 	get_viewport().push_input(magnitude, true)
 	check(cam.fov < old_fov, "Native magnification reaches the studio camera")
-	var eye_button: Button = lab.parts_container.get_child(4)
+	check(lab.palette.buttons.size() == 5, "Creator opens with five picture categories")
+	var skin_point: Vector2 = lab.palette.buttons["Skin"].get_global_rect().get_center()
+	touch(2, skin_point, true)
+	touch(2, skin_point, false)
+	await ticks(2)
+	check(lab.palette.buttons.size() == 5 and lab.palette.colors.visible, "Skin opens five texture samples and pigment controls")
+	for kind in CreatureDNA.SKIN_CATALOG:
+		lab.palette.buttons[kind].pressed.emit()
+		check(lab.working_dna.skin_archetype == kind and lab.palette.buttons[kind].button_pressed, "Pictured skin applies " + kind)
+	for label in lab.palette.CHANNELS:
+		lab.palette.channel_buttons[label].pressed.emit()
+		lab.palette.colors.get_child(1).get_child(2).pressed.emit()
+		check(lab.working_dna.get(lab.palette.CHANNELS[label]) == "#894b89", "Swatch updates " + label)
+	lab.palette.channel_buttons["Body"].pressed.emit()
+	lab.palette.custom_color.color_changed.emit(Color("#981634"))
+	lab.palette.buttons["scales"].pressed.emit()
+	var copied := CreatureDNA.from_base64_code(lab.working_dna.to_base64_code())
+	check(copied.base_color_hex == "#981634" and copied.skin_archetype == "scales", "Custom pigment survives texture change and DNA import")
+	lab.palette.show_categories()
+	await ticks(2)
+	var senses: Button = lab.palette.buttons["Senses"]
+	var category_point := senses.get_global_rect().get_center()
+	touch(1, category_point, true)
+	touch(1, category_point, false)
+	await ticks(3)
+	check(lab.palette.category == "Senses", "Tapping a category opens its option tiles")
+	if lab.palette.category != "Senses":
+		get_tree().quit(1)
+		return
+	check(is_equal_approx(lab._metabolic_multiplier(), lab.PREVIEW_RULES.metabolic_drain_mult), "Fresh Lab uses the preview world's sprint costs")
+	var eye_button: Button = lab.palette.buttons["eye"]
 	var source := eye_button.get_global_rect().get_center()
 	var fov_before_edge := cam.fov
 	var stage_center := get_viewport().get_visible_rect().size * 0.5
@@ -105,6 +187,32 @@ func run() -> void:
 		check(absf(decoded.parts[before].surface_t - a.surface_t) < 0.0001 and decoded.parts[before].placement == a.placement, "Portable DNA retains continuous placement")
 		lab._on_undo_part_pressed()
 		check(lab.working_dna.parts.size() == before, "Undo removes the complete pair")
+	for title in lab.palette.CATEGORIES:
+		lab.palette.open_category(title)
+		for kind in lab.palette.CATEGORIES[title]:
+			lab.palette.choose(kind)
+			var definition: Dictionary = CreatureDNA.PART_CATALOG[kind]
+			check(lab.palette.details.text.contains(str(definition.name)) and lab.palette.details.text.contains("ATP/s"), "Tile exposes energy and build costs for " + kind)
+			var point_on_side: Vector3 = lab.rig.surface_point(0.5, 0.32)
+			lab.symmetry_check.button_pressed = true
+			var start_stats: Dictionary = lab.working_dna.compute_derived_stats()
+			lab.place_surface(kind, point_on_side)
+			var stats: Dictionary = lab.working_dna.compute_derived_stats()
+			check(stats.ep_cost - start_stats.ep_cost == 2 * definition.cost and is_equal_approx(stats.sprint_atp - start_stats.sprint_atp, 2.0 * definition.sprint_atp), "Pair matches both catalog costs for " + kind)
+			var left: Vector3 = lab.rig.skeleton.get_node("PartAttach_%d_%s" % [before, kind]).get_child(0).position
+			var right: Vector3 = lab.rig.skeleton.get_node("PartAttach_%d_%s" % [before + 1, kind]).get_child(0).position
+			check(Vector3(-left.x, left.y, left.z).is_equal_approx(right), "Opposite sockets for " + kind)
+			lab._on_undo_part_pressed()
+			lab.place_surface(kind, lab.rig.surface_point(0.5, PI / 2))
+			check(lab.working_dna.parts.size() == before + 1, "Centerline places one " + kind)
+			lab._on_undo_part_pressed()
+			lab.symmetry_check.button_pressed = false
+			lab.place_surface(kind, point_on_side)
+			check(lab.working_dna.parts.size() == before + 1, "Single mode places one " + kind)
+			lab._on_undo_part_pressed()
+	lab._select_part(0)
+	check(lab._selection.size() == 2, "Original mirrored eyes remain linked when selected")
+	_check_displayed_energy(lab)
 	lab.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -144,5 +252,6 @@ func run() -> void:
 	world.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await TestSuiteBase.drain_audio(get_tree())
 	print("=== MOBILE TOUCH SUMMARY: %d failed ===" % failures)
 	get_tree().quit(1 if failures else 0)

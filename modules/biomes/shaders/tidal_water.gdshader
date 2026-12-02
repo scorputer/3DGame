@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 
+uniform bool open_ocean = false;
 uniform float water_level_y = 0.25;
 uniform vec3 shallow_color : source_color = vec3(0.08, 0.54, 0.66);
 uniform vec3 deep_color : source_color = vec3(0.02, 0.14, 0.26);
@@ -29,7 +30,7 @@ void vertex() {
 
 void fragment() {
 	float terrain_h = sample_shore_height(v_world_pos.xz);
-	float water_depth = water_level_y - terrain_h;
+	float water_depth = open_ocean ? 8.0 : water_level_y - terrain_h;
 	float shore_factor = 1.0 - clamp(water_depth / 2.2, 0.0, 1.0);
 
 	// Dual-scrolling organic wave normals for shimmering surface glints
