@@ -32,18 +32,21 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if not is_instance_valid(respondent) or not is_instance_valid(camera):
 		return
+	var view := get_viewport().get_camera_3d()
+	if view == null:
+		return
 	var center := size * 0.5
 	var point := respondent.global_position + Vector3.UP * respondent.ocean_size * 1.18
 	var safe := Rect2(Vector2(32, 140), size - Vector2(64, 206))
 	if not safe.has_area():
 		return
-	var behind := camera.is_position_behind(point)
-	var pixel := center if behind else camera.unproject_position(point)
+	var behind := view.is_position_behind(point)
+	var pixel := center if behind else view.unproject_position(point)
 	var at_edge := behind or not safe.has_point(pixel)
 	var direction := (pixel - center).normalized()
 	if behind:
 		# Looking straight back should give a downward cue regardless of depth.
-		var local := camera.to_local(point)
+		var local := view.to_local(point)
 		direction = Vector2(local.x, maxf(0.1, local.z)).normalized()
 	if at_edge:
 		var edge := safe.size * 0.5

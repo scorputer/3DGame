@@ -14,18 +14,18 @@ func _ticks(count: int) -> void:
 		await get_tree().physics_frame
 
 
-func _touch(point: Vector2, pressed: bool, canceled := false) -> void:
+func _touch(point: Vector2, pressed: bool, canceled := false, finger := 3) -> void:
 	var event := InputEventScreenTouch.new()
-	event.index = 3
+	event.index = finger
 	event.position = point
 	event.pressed = pressed
 	event.canceled = canceled
 	get_viewport().push_input(event, true)
 
 
-func _drag(start: Vector2, end: Vector2) -> void:
+func _drag(start: Vector2, end: Vector2, finger := 3) -> void:
 	var event := InputEventScreenDrag.new()
-	event.index = 3
+	event.index = finger
 	event.position = end
 	event.relative = end - start
 	get_viewport().push_input(event, true)
@@ -38,6 +38,64 @@ func _mouse(point: Vector2, pressed: bool, twice := false) -> void:
 	event.pressed = pressed
 	event.double_click = twice
 	get_viewport().push_input(event, true)
+
+
+func _competing_touch(index: int, twist: bool) -> void:
+	lab._update_box()
+	var center: Vector2 = lab._box.bounds.get_center()
+	var start: Vector2 = lab._box.turn_handle() if twist else lab._box.arrow_position(Vector2.RIGHT)
+	var end := center + (start - center).rotated(-0.34) if twist else start + Vector2(16, 0)
+	var pose: Transform3D = lab.turntable.global_transform
+	var view := camera.global_transform
+	var zoom := camera.fov
+	var fingerprint: String = lab.working_dna.recompute_hash()
+	var other := start + Vector2(-33, 30)
+	_touch(start, true)
+	_drag(start, end)
+	_touch(other, true, false, 7)
+	_drag(other, other + Vector2(-70, 10), 7)
+	var native := InputEventMagnifyGesture.new()
+	native.position = center
+	native.factor = 1.4
+	get_viewport().push_input(native, true)
+	var fake := InputEventMouseMotion.new()
+	fake.device = InputEvent.DEVICE_ID_EMULATION
+	fake.button_mask = MOUSE_BUTTON_MASK_LEFT
+	fake.position = end
+	fake.relative = Vector2(50, 20)
+	get_viewport().push_input(fake, true)
+	await _ticks(4)
+	var action := "twist" if twist else "resize"
+	checks.assert_eq(lab._gesture, "rotate" if twist else "resize", action + " keeps its owning finger")
+	checks.assert_true(lab.working_dna.recompute_hash() != fingerprint, action + " changes the actual part")
+	checks.assert_true(camera.fov == zoom and camera.global_transform.is_equal_approx(view) and lab.turntable.global_transform.is_equal_approx(pose), action + " holds the creature and lens still during a competing pinch")
+	if twist:
+		_touch(other + Vector2(-70, 10), false, false, 7)
+		_touch(end, false)
+	else:
+		_touch(end, false)
+		_drag(other, other + Vector2(80, -40), 7)
+		_touch(other + Vector2(80, -40), false, false, 7)
+	await _ticks(5)
+	checks.assert_true(lab._box.visible and lab._selection[0] == index and camera.global_transform.is_equal_approx(view) and camera.fov == zoom and lab.turntable.global_transform.is_equal_approx(pose), action + " preserves the selected part and framing after either lift order")
+
+
+func _pinch_while_selected() -> void:
+	var point := get_viewport().get_visible_rect().size * Vector2(0.44, 0.17)
+	var other := point + Vector2(62, 0)
+	var zoom := camera.fov
+	var before: String = lab.working_dna.recompute_hash()
+	var pose: Basis = lab.turntable.basis
+	_touch(point, true)
+	_touch(other, true, false, 7)
+	_drag(other, other + Vector2(45, 0), 7)
+	checks.assert_true(camera.fov < zoom, "Pinching open stage with a part selected changes magnification")
+	_drag(other + Vector2(45, 0), other, 7)
+	_touch(point, false)
+	_drag(other, other + Vector2(34, 30), 7)
+	_touch(other + Vector2(34, 30), false, false, 7)
+	await _ticks(3)
+	checks.assert_true(is_equal_approx(camera.fov, zoom) and lab._box.visible and lab.turntable.basis.is_equal_approx(pose) and lab.working_dna.recompute_hash() == before, "A free pinch preserves DNA, selection, and heading until both fingers lift")
 
 
 func _run() -> void:
@@ -78,6 +136,11 @@ func _run() -> void:
 	await _ticks(36)
 	checks.assert_true(lab._box.visible, "Stationary touch selects before the finger lifts")
 	_touch(click, false)
+	await _competing_touch(index, false)
+	await _competing_touch(index, true)
+	await _pinch_while_selected()
+	lab._reset_part_transform()
+	await _ticks(3)
 	var bounds: Rect2 = lab._box.bounds
 	var start := bounds.end
 	var end := start + Vector2(17, 12)

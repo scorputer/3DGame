@@ -30,6 +30,7 @@ var feeding_pause := 0.0
 var grazing_target: NutrientSpore
 var grazing_scan := 0.0
 var acquaintances := {}
+var received_markings := ""
 var last_caller := ""
 var greeting_phase := 0.0
 var greeted := ""
@@ -106,6 +107,8 @@ func _spawn_dna_body() -> void:
 		dna.parts.append({"part_id": "filter_mouth", "surface_t": 0.035, "surface_angle": 0.0})
 	if offspring_dna:
 		dna = offspring_dna
+	if not received_markings.is_empty():
+		dna.highlight_color_hex = received_markings
 	dna.recompute_hash()
 
 	_rig_visual = CREATURE_SCENE.instantiate() as CreatureRig
@@ -351,6 +354,10 @@ func eat_spore() -> void:
 		cruise_speed *= ocean_size / old_size
 
 
+func can_mate_player() -> bool:
+	return role == "forager" and not budding and growth_meals >= 4 and breed_rest <= 0.0 and retreat_seconds <= 0.0 and stun_timer <= 0.0 and not is_instance_valid(wild_target) and not is_instance_valid(partner) and not is_queued_for_deletion()
+
+
 func ready_to_breed() -> bool:
 	return role == "forager" and meals >= 2 and growth_meals >= 4 and breed_rest <= 0.0 and stun_timer <= 0.0 and retreat_seconds <= 0.0 and not is_instance_valid(wild_target) and not is_queued_for_deletion()
 
@@ -363,9 +370,17 @@ func end_courtship() -> void:
 	courtship_time = 0
 
 
+func receive_markings(pigment: String) -> void:
+	received_markings = pigment
+	var dna := _rig_visual.active_dna
+	dna.highlight_color_hex = pigment
+	dna.recompute_hash()
+	_rig_visual.apply_dna(dna)
+
+
 func history() -> Dictionary:
 	var record := {"position": [position.x, position.y, position.z], "memory": vent_memory.duplicate(),
-		"acquaintances": acquaintances.duplicate(), "meals": meals, "breed_rest": breed_rest,
+		"received_markings": received_markings, "acquaintances": acquaintances.duplicate(), "meals": meals, "breed_rest": breed_rest,
 		"birth_count": birth_count, "budding": budding, "paddle_carrier": paddle_carrier}
 	if offspring_dna:
 		record.offspring_dna = offspring_dna.to_dict()
@@ -379,6 +394,7 @@ func restore_history(record: Dictionary) -> void:
 	if p.size() == 3:
 		position = Vector3(p[0], p[1], p[2])
 	vent_memory = record.get("memory", {}).duplicate()
+	received_markings = str(record.get("received_markings", ""))
 	acquaintances = record.get("acquaintances", {}).duplicate()
 	meals = int(record.get("meals", 0))
 	breed_rest = float(record.get("breed_rest", 0.0))

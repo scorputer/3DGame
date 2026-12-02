@@ -12,6 +12,12 @@ var _wandering_animals := {}
 var _outer_vents := {}
 var _sense := preload("res://scripts/world/thermal_sense.gd").new()
 var _echo: Control
+var _meeting_camera := preload("res://scripts/world/encounter_camera.gd").new()
+var _approaching: AICreatureAgent
+var _mate: AICreatureAgent
+var _seeking_mate := false
+var _court_seconds := 0.0
+var _visit := {}
 var _animal_records := {}
 var _encounters := preload("res://scripts/world/ocean_encounters.gd").new()
 
@@ -24,22 +30,37 @@ var _encounters := preload("res://scripts/world/ocean_encounters.gd").new()
 
 func _ready() -> void:
 	$CanvasLayer.add_child(_sense)
+	add_child(_meeting_camera)
 	if WorldSaveManager.in_ocean():
 		_configure_ocean_view()
 		_echo = preload("res://scripts/world/call_echo.gd").new()
 		$CanvasLayer.add_child(_echo)
 		GameEventBus.social_call_emitted.connect(_ocean_call)
 	else:
+		GameEventBus.social_call_emitted.connect(_shore_call)
 		var shore_env := ($WorldEnvironment.environment as Environment).duplicate() as Environment
 		$WorldEnvironment.environment = shore_env
 		shore_env.fog_mode = Environment.FOG_MODE_DEPTH
 		shore_env.fog_depth_begin = 23.0
 		shore_env.fog_depth_end = 51.0
 		shore_env.fog_density = 1.0
+	$CanvasLayer/HudPanel.add_child(OceanScore.make_button())
+	hud_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hud_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	save_button.pressed.connect(_on_save_pressed)
 	lab_button.pressed.connect(_on_open_lab_pressed)
+	if WorldSaveManager.in_discovery():
+		var lobby := Button.new()
+		lobby.text = "Lobby"
+		lobby.name = "LobbyButton"
+		lobby.pressed.connect(func():
+			_save_world(false)
+			get_tree().change_scene_to_file("res://scenes/main/main.tscn"))
+		$CanvasLayer/HudPanel.add_child(lobby)
+		_visit = WorldSaveManager.load_player_state("peer_1").get("evolution_visit", {})
+		_update_mate_button()
 	var feed := $CanvasLayer/HudPanel/FeedButton as Button
-	feed.visible = WorldSaveManager.in_discovery() and WorldSaveManager.active_ruleset.allow_predatory_extraction
+	feed.visible = WorldSaveManager.active_ruleset != null and WorldSaveManager.active_ruleset.allow_predatory_extraction
 	feed.pressed.connect(_feed_on_animal)
 	if WorldSaveManager.in_discovery():
 		GameEventBus.food_eaten.connect(_on_food_eaten)
@@ -85,7 +106,7 @@ func _populate_vertical_slice_entities() -> void:
 	# Spawn 6 Emergent AI Creatures (4 Foragers, 2 Predators)
 	_animal_records = WorldSaveManager.load_shore_animals()
 	for i in range(6):
-		if WorldSaveManager.in_discovery() and ("animal_%d" % i) in WorldSaveManager.active_world_meta.get("consumed_animals", []):
+		if ("animal_%d" % i) in WorldSaveManager.active_world_meta.get("consumed_animals", []):
 			continue
 		var ai := AICreatureAgent.new()
 		ai.name = "animal_%d" % i
@@ -156,7 +177,10 @@ func _spawn_peer_creature(peer_id: int) -> void:
 		var spawn_points: Array[Vector3] = [rig.position]
 		$DevonianTidalShore.basin.follow(spawn_points)
 	players_root.add_child(rig, true)
-	if rig.ocean_life and not WorldSaveManager.in_discovery():
+	if rig.is_multiplayer_authority():
+		WorldSaveManager.register_lineage(rig.active_dna)
+		rig.touch_navigation.zoom_changed.connect(_meeting_camera.finish)
+	if not WorldSaveManager.in_discovery():
 		rig.evolution_points = int(saved.get("ep", rig.evolution_points))
 		rig.hydration = float(saved.get("hydration", rig.hydration))
 	if peer_id == 1 and WorldSaveManager.in_discovery():
@@ -185,7 +209,24 @@ func _on_peers_changed(_peers: Array) -> void:
 
 
 func _on_open_lab_pressed() -> void:
-	if WorldSaveManager.in_discovery() or WorldSaveManager.in_ocean():
+	if WorldSaveManager.in_discovery() and _visit.is_empty():
+		var local := players_root.get_node_or_null("1") as CreatureRig
+		if not local or _court_seconds > 0.0:
+			return
+		if _can_mate_here(local):
+			_court_seconds = 1.6
+			_mate.answer_call(str(local.name), 12.0)
+			_meeting_camera.show_meeting(local, _mate)
+			_update_mate_button()
+			$CanvasLayer/DiegeticHUD.hold_outcome("Courting · Stay close to your mate.")
+		else:
+			_seeking_mate = true
+			local.social_call()
+			_seeking_mate = false
+			if not is_instance_valid(_approaching):
+				$CanvasLayer/DiegeticHUD.hold_outcome("No receptive mate in earshot. Swim nearer another adult forager.")
+		return
+	if not WorldSaveManager.active_world_id.is_empty():
 		_on_save_pressed()
 		var player := players_root.get_node_or_null("1") as CreatureRig
 		if player:
@@ -194,6 +235,10 @@ func _on_open_lab_pressed() -> void:
 
 
 func _on_save_pressed() -> void:
+	_save_world(true)
+
+
+func _save_world(notify: bool) -> void:
 	for animal in entities_root.get_children():
 		if animal is AICreatureAgent and not animal.is_queued_for_deletion():
 			_remember_animal(animal)
@@ -201,6 +246,7 @@ func _on_save_pressed() -> void:
 	for child in players_root.get_children():
 		if child is CreatureRig:
 			WorldSaveManager.save_player_state("peer_" + child.name, {
+				"evolution_visit": _visit if child.name == &"1" else {},
 				"pos": [child.global_position.x, child.global_position.y, child.global_position.z],
 				"ep": child.evolution_points,
 				"nutrition": child.nutrition,
@@ -209,7 +255,8 @@ func _on_save_pressed() -> void:
 				"hydration": child.hydration,
 				"dna": child.active_dna.to_dict() if child.active_dna else {},
 			})
-	_refresh_hud("World & DNA Saved!")
+	if notify:
+		_refresh_hud("World & DNA Saved!")
 
 
 func _refresh_hud(extra: String = "") -> void:
@@ -229,6 +276,15 @@ func _physics_process(delta: float) -> void:
 	if not player:
 		_sense.hide()
 		return
+	if WorldSaveManager.in_discovery() and _visit.is_empty():
+		_tick_courtship(delta, player)
+	if is_instance_valid(_approaching):
+		if _approaching.social_bond_timer <= 0 or not _approaching.can_answer() or _approaching.last_caller != str(player.name):
+			_approaching = null
+		elif _can_see(player, _approaching, (1.45 if player.ocean_life else 2.0) + player.body_size + _approaching.ocean_size):
+			var arrived := _approaching
+			_approaching = null
+			_complete_meeting(player, arrived)
 	if WorldSaveManager.in_ocean():
 		var current_cell := OceanBasin.cell(player.position)
 		if current_cell != _shoal_cell:
@@ -287,7 +343,7 @@ func _on_food_eaten(eater: Node3D, food: String) -> void:
 
 
 func _feed_on_animal() -> void:
-	if not WorldSaveManager.in_discovery() or not WorldSaveManager.active_ruleset.allow_predatory_extraction:
+	if WorldSaveManager.active_ruleset == null or not WorldSaveManager.active_ruleset.allow_predatory_extraction:
 		return
 	var player := players_root.get_node_or_null("1") as CreatureRig
 	if not player:
@@ -305,10 +361,11 @@ func _feed_on_animal() -> void:
 	consumed.append(str(prey.name))
 	WorldSaveManager.active_world_meta["consumed_animals"] = consumed
 	var carried := prey.carries_paddle()
+	_meeting_camera.show_meeting(player, prey)
 	prey.queue_free()
 	GameEventBus.creature_fed.emit(player.name, tissue_gain, player.global_position)
 	GameEventBus.food_eaten.emit(player, "tissue")
-	_on_save_pressed()
+	_save_world(false)
 	GameEventBus.world_toast.emit("Animal tissue · +%d EP" % tissue_gain)
 	if carried and not WorldSaveManager.part_available("paddle_fin", player.active_dna):
 		WorldSaveManager.unlock_paddle(player.active_dna, "Dietary DNA")
@@ -350,25 +407,128 @@ func _configure_ocean_view() -> void:
 		button.button_up.connect(_set_depth.bind(0.0))
 
 
-func _ocean_call(actor_id: String, origin: Vector3, radius: float, _power: float) -> void:
-	var caller := players_root.get_node_or_null(NodePath(actor_id)) as CreatureRig
-	if not caller:
-		return
+func _nearest_answer(origin: Vector3, radius: float) -> AICreatureAgent:
 	var nearest: AICreatureAgent
 	var best := radius * radius
 	for animal: AICreatureAgent in get_tree().get_nodes_in_group("shore_animals"):
 		var distance := origin.distance_squared_to(animal.global_position)
-		if distance <= best and animal.can_answer():
+		if distance <= best and animal.can_answer() and (not _seeking_mate or animal.can_mate_player()):
 			nearest = animal
 			best = distance
+	return nearest
+
+
+func _shore_call(actor_id: String, origin: Vector3, radius: float, _power: float) -> void:
+	var caller := players_root.get_node_or_null(NodePath(actor_id)) as CreatureRig
+	if caller and caller.is_multiplayer_authority():
+		# Shore residents already handle their own calls. Track the nearest reply.
+		var nearest := _nearest_answer(origin, radius)
+		if _seeking_mate or nearest == null or nearest.social_bond_timer <= 0.0 or nearest.last_caller != actor_id:
+			_approaching = nearest
+
+
+func _ocean_call(actor_id: String, origin: Vector3, radius: float, _power: float) -> void:
+	var caller := players_root.get_node_or_null(NodePath(actor_id)) as CreatureRig
+	if not caller:
+		return
+	var nearest := _nearest_answer(origin, radius)
+	if not _seeking_mate and nearest and nearest.social_bond_timer > 0 and nearest.last_caller == actor_id:
+		if caller.is_multiplayer_authority():
+			_echo.listen(nearest, caller.camera)
+		return
+	if caller.is_multiplayer_authority():
+		_approaching = nearest
 	if nearest:
 		# Leave time for a real approach at this animal's cruising speed.
-		var travel_time := sqrt(best) / maxf(nearest.cruise_speed * 0.40, 0.10)
+		var travel_time := origin.distance_to(nearest.global_position) / maxf(nearest.cruise_speed * 0.40, 0.10)
 		nearest.answer_call(actor_id, clampf(travel_time + 10.0, 14.0, 115.0))
 	if caller.is_multiplayer_authority():
 		_echo.listen(nearest, caller.camera)
 		if not nearest:
 			GameEventBus.world_toast.emit("No answering call in earshot.")
+
+
+func _update_mate_button() -> void:
+	if not _visit.is_empty():
+		lab_button.text = "Evolution Lab"
+	elif _court_seconds > 0.0:
+		lab_button.text = "Courting…"
+	elif is_instance_valid(_mate):
+		lab_button.text = "Mate"
+	else:
+		lab_button.text = "Find mate"
+	lab_button.disabled = _court_seconds > 0.0
+
+
+func _can_mate_here(player: CreatureRig) -> bool:
+	return is_instance_valid(_mate) and _mate.can_mate_player() and _can_see(player, _mate, (2.0 if player.ocean_life else 2.6) + player.body_size + _mate.ocean_size)
+
+
+func _tick_courtship(delta: float, player: CreatureRig) -> void:
+	if not _can_mate_here(player):
+		if _court_seconds > 0.0:
+			$CanvasLayer/DiegeticHUD.hold_outcome("Courtship interrupted. Find your mate again.")
+		_court_seconds = 0.0
+		_mate = null
+		_update_mate_button()
+		return
+	if _court_seconds <= 0.0:
+		return
+	_court_seconds = maxf(0.0, _court_seconds - delta)
+	if _court_seconds == 0.0:
+		var donor := _mate._rig_visual.active_dna
+		_visit = {"lineage": player.active_dna.lineage_id, "parent": player.active_dna.recompute_hash(),
+			"mate": donor.recompute_hash(), "glow": donor.biolum_color_hex}
+		_mate.breed_rest = 35.0
+		_mate = null
+		_save_world(false)
+		GameEventBus.close_encounter.emit(str(player.name), 0, "")
+		$CanvasLayer/DiegeticHUD.hold_outcome("Mating complete · Open Evolution Lab to shape your offspring.")
+		_update_mate_button()
+
+
+func _complete_meeting(player: CreatureRig, animal: AICreatureAgent) -> void:
+	var donor := animal._rig_visual.active_dna
+	var dna := player.active_dna
+	var ledger: Dictionary = WorldSaveManager.active_world_meta.get("meetings", {})
+	var met: Dictionary = ledger.get(dna.lineage_id, {})
+	var new_contact := not met.has(str(animal.name))
+	var shared := ""
+	var gained := 0
+	if new_contact:
+		gained = 6
+		player.evolution_points += gained
+		# Seed per individual so reloading a world cannot reroll an exchange.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([int(WorldSaveManager.active_world_meta.seed), dna.lineage_id, str(animal.name)])
+		var samples := WorldSaveManager.shared_pigments(dna)
+		var choices := []
+		for color in [donor.base_color_hex, donor.highlight_color_hex, donor.biolum_color_hex]:
+			if color not in choices and color not in samples:
+				choices.append(color)
+		if not choices.is_empty() and (samples.is_empty() or rng.randf() < 0.35):
+			shared = choices[rng.randi_range(0, choices.size() - 1)]
+			animal.receive_markings(dna.highlight_color_hex)
+			if animal.carries_paddle() and not WorldSaveManager.part_available("paddle_fin", dna):
+				WorldSaveManager.unlock_paddle(dna, "Social DNA exchange")
+		met[str(animal.name)] = shared
+		ledger[dna.lineage_id] = met
+		WorldSaveManager.active_world_meta["meetings"] = ledger
+		_save_world(false)
+	if WorldSaveManager.in_discovery() and _visit.is_empty() and animal.can_mate_player():
+		_mate = animal
+		_update_mate_button()
+	_meeting_camera.show_meeting(player, animal)
+	GameEventBus.close_encounter.emit(str(player.name), gained, shared)
+	var message := "Familiar greeting · " + donor.species_name
+	if new_contact:
+		message = "%s · First meeting +%d EP" % [donor.species_name, gained]
+	if not shared.is_empty():
+		message += " · DNA exchanged · New pigment in Lab → Skin"
+	if _mate == animal:
+		message += " · Mate available"
+	GameEventBus.world_toast.emit(message)
+	$CanvasLayer/DiegeticHUD.hold_outcome(message)
 
 
 func _set_depth(amount: float) -> void:

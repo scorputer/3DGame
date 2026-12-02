@@ -29,6 +29,7 @@ const SKIN_NAMES := {"mucous": "Membrane", "scales": "Scales", "chitin": "Chitin
 const CHANNELS := {"Body": "base_color_hex", "Markings": "highlight_color_hex", "Glow": "biolum_color_hex"}
 const SWATCHES := ["#146b66", "#4587be", "#894b89", "#b86a45", "#d9ba77", "#e3eadc"]
 var colors := VBoxContainer.new()
+var _samples := VBoxContainer.new()
 var pigment := "Body"
 var channel_buttons := {}
 var custom_color := ColorPickerButton.new()
@@ -221,6 +222,19 @@ func show_skins() -> void:
 		tile.toggle_mode = true
 		tile.tooltip_text = CreatureDNA.SKIN_CATALOG[kind].name
 		tile.pressed.connect(_select_skin.bind(kind))
+	for old in _samples.get_children():
+		_samples.remove_child(old)
+		old.queue_free()
+	var pigments := WorldSaveManager.shared_pigments(discovery_dna)
+	if not pigments.is_empty():
+		var title := Label.new()
+		title.text = "Exchanged pigments"
+		_samples.add_child(title)
+		var grid_colors := GridContainer.new()
+		grid_colors.columns = 5
+		_samples.add_child(grid_colors)
+		for color: String in pigments:
+			_add_swatch(grid_colors, color)
 	colors.show()
 	_refresh_skin_card()
 
@@ -245,23 +259,28 @@ func _build_colors() -> void:
 	var row := HBoxContainer.new()
 	colors.add_child(row)
 	for hex: String in SWATCHES:
-		var swatch := Button.new()
-		swatch.custom_minimum_size = Vector2(33, 34)
-		swatch.tooltip_text = hex
-		swatch.accessibility_name = "Pigment " + hex
-		for state in ["normal", "hover", "pressed"]:
-			var style := StyleBoxFlat.new()
-			style.bg_color = Color(hex)
-			style.set_corner_radius_all(5)
-			style.border_color = Color.WHITE if state != "normal" else Color("#829795")
-			style.set_border_width_all(2 if state != "normal" else 1)
-			swatch.add_theme_stylebox_override(state, style)
-		row.add_child(swatch)
-		swatch.pressed.connect(_set_pigment.bind(Color(hex)))
+		_add_swatch(row, hex)
+	colors.add_child(_samples)
 	custom_color.text = "Custom color"
 	custom_color.edit_alpha = false
 	colors.add_child(custom_color)
 	custom_color.color_changed.connect(_set_pigment)
+
+
+func _add_swatch(row: Container, hex: String) -> void:
+	var swatch := Button.new()
+	swatch.custom_minimum_size = Vector2(33, 34)
+	swatch.tooltip_text = hex
+	swatch.accessibility_name = "Pigment " + hex
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(hex)
+		style.set_corner_radius_all(5)
+		style.border_color = Color.WHITE if state != "normal" else Color("#829795")
+		style.set_border_width_all(2 if state != "normal" else 1)
+		swatch.add_theme_stylebox_override(state, style)
+	row.add_child(swatch)
+	swatch.pressed.connect(_set_pigment.bind(Color(hex)))
 
 
 func _select_channel(label: String) -> void:

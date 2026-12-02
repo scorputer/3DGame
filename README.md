@@ -102,7 +102,9 @@ the toggle changes. Double-click, double-tap, or hold a placed part to show its
 outline. Drag inside to move the socket. Grab a mint arrow and pull outward to
 stretch one axis or inward to shrink it. A corner changes two axes together.
 Grab the gold circular arrow and sweep around the center dot to twist the part.
-Its inspector also has six axis sliders and a reset.
+Its inspector also has six axis sliders and a reset. The finger on the handle
+owns that edit. The camera stays still when a second finger lands and after
+you lift. Start a pinch on open stage to zoom while keeping your selection.
 
 Tap bare torso skin or choose **Sculpt torso** to reveal the spine. Drag a dot
 to bend the body in the current viewing plane. Pull the selected section's gold
@@ -114,6 +116,31 @@ its mirror. Use Camera zoom if your device does not deliver pinch gestures.
 New DNA stores surface coordinates, so changing spine joint count, girth or
 skin retains the placement. The Lab holds the creature still for precise placement. In the world, legs alternate between planted and swinging phases, fins stroke in water, and skin-covered parts inherit the torso texture.
 
+
+### Meeting and mating
+
+Use **Call** and approach the replying animal. The first close greeting with each
+individual earns **6 EP** once per lineage in that world. A brief two-creature
+camera shot returns to your previous view. Pinch to take control sooner.
+Your first exchange samples a random pigment the donor actually expresses.
+Later first meetings have a 35% chance to share an uncollected pigment.
+The donor receives your markings. In the Lab, choose **Skin → Exchanged pigments**
+and tap a swatch to apply it to the selected color channel. In Discovery, an
+exchange with a paddle carrier can also teach that specialization.
+
+In **Discovery**, tap **Find mate**. When a receptive adult forager arrives,
+tap **Mate** and stay close for the short courtship. Then choose **Evolution Lab**.
+The offspring inherits the lineage and its mate's glow. Both parents are
+recorded in its DNA. The **Hatch** button shows upgrade cost and available EP.
+Each added part costs its listed price, including each member of a mirrored
+pair. A more expensive skin costs the difference. Reshaping and recoloring
+are free. **Return to world** discards the draft and keeps the visit for later.
+Hatching spends the EP, consumes the visit, and starts the offspring small.
+Free Play keeps the Lab available at any time.
+
+**Music** switches on *First Waters*, a looping ambient score. The setting
+carries between the Lab and the world. Calls, replies and exchange chimes play
+independently of music.
 
 ### Discovery
 

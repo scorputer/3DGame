@@ -10,6 +10,7 @@ signal geyser_launched(actor_id: String, world_pos: Vector3, impulse: Vector3)
 signal desiccation_tick(actor_id: String, hydration: float, drain_rate: float, on_land: bool)
 signal vitals_updated(actor_id: String, hp: float, hydration: float, atp: float, ep: int)
 signal species_encountered(actor_id: String, other_species: String, attitude: String)
+signal close_encounter(actor_id: String, ep: int, pigment: String)
 signal biome_loaded(profile: Resource)
 signal world_toast(message: String)
 

@@ -131,7 +131,8 @@ def main():
     for scene, marker in (("creature_framing", "FRAMING"),
                           ("ocean_encounters", "OCEAN ENCOUNTERS"),
                           ("first_swim", "FIRST SWIM"),
-                          ("torso_sculpt", "TORSO SCULPT")):
+                          ("torso_sculpt", "TORSO SCULPT"),
+                          ("contact_rewards", "CONTACT REWARDS")):
         extra_gates.append(run(
             scene, [GODOT, "--headless", "--fixed-fps", "60",
                     f"res://tests/{scene}.tscn"],
@@ -151,7 +152,7 @@ def main():
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
     if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
-        for replay, marker in (("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
+        for replay, marker in (("courtship", "COURTSHIP"), ("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
             clip = output / f"{replay}.mp4"
             recorded = run(
                 f"{replay}-replay",

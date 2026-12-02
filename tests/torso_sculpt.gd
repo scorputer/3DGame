@@ -100,11 +100,13 @@ func _body_edits() -> void:
 	_press(start, true)
 	_move(start, start + lab._spine.radius_direction * 17, true)
 	await _frames()
+	var pending_radius := dna.get_segment_radius_mult(t)
 	_press(start + Vector2(48, 5), true, true, false, 7)
 	_press(start + Vector2(48, 5), false, true, false, 7)
-	_press(start, false)
+	checks.assert_true(lab._gesture == "thickness" and is_equal_approx(dna.get_segment_radius_mult(t), pending_radius), "An extra finger leaves the active thickness gesture intact")
+	_press(start, false, true, true)
 	await _frames()
-	checks.assert_eq(dna.recompute_hash(), saved_hash, "A second finger cancels thickness editing before a pinch")
+	checks.assert_eq(dna.recompute_hash(), saved_hash, "Canceling the owning touch restores the pre-drag radius")
 	var other_start: Vector2 = lab._spine.points[2]
 	await _drag(other_start, Vector2(-22, 19), false)
 	checks.assert_eq(lab._selected_joint_idx, 2, "Dragging another dot selects it without a preliminary click")
@@ -140,7 +142,7 @@ func _body_edits() -> void:
 
 func _persist() -> void:
 	var dna: CreatureDNA = lab.working_dna
-	var slot := WorldSaveManager.create_world("Sculpt %d" % Time.get_ticks_usec(), "res://resources/ecology/sanctuary_diversity.tres", 9271, true, "ocean")
+	var slot := WorldSaveManager.create_world("Sculpt %d" % Time.get_ticks_usec(), "res://resources/ecology/sanctuary_diversity.tres", 9271, false, "ocean")
 	var path := DNAStorage.save_dna_json(dna)
 	var disk := DNAStorage.load_dna_json(path)
 	checks.assert_eq(disk.genome_hash, dna.genome_hash, "Portable JSON round trip keeps the bent genome hash")

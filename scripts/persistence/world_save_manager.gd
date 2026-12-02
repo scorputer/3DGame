@@ -93,8 +93,20 @@ func in_discovery() -> bool:
 
 
 func register_lineage(dna: CreatureDNA) -> void:
-	if in_discovery() and dna != null and dna.lineage_id.is_empty():
+	if not active_world_id.is_empty() and dna != null and dna.lineage_id.is_empty():
 		dna.lineage_id = dna.recompute_hash()
+
+
+func shared_pigments(dna: CreatureDNA) -> Array:
+	var result := []
+	if dna == null:
+		return result
+	var ledger: Dictionary = active_world_meta.get("meetings", {})
+	var met: Dictionary = ledger.get(dna.lineage_id, {})
+	for color in met.values():
+		if color is String and not color.is_empty() and color not in result:
+			result.append(color)
+	return result
 
 
 func part_available(kind: String, dna: CreatureDNA) -> bool:
@@ -149,13 +161,15 @@ func load_world(world_id: String) -> bool:
 	return true
 
 
-func save_player_state(peer_key: String, state_dict: Dictionary) -> void:
+func save_player_state(peer_key: String, state_dict: Dictionary) -> bool:
 	if active_world_id.is_empty():
-		return
+		return false
 	var p_path := "%s/%s/players/%s.json" % [WORLDS_ROOT, active_world_id, peer_key]
-	_write_json(p_path, state_dict)
+	if not _write_json(p_path, state_dict):
+		return false
 	active_world_meta["last_saved_utc"] = Time.get_datetime_string_from_system(true)
 	_write_json("%s/%s/world_meta.json" % [WORLDS_ROOT, active_world_id], active_world_meta)
+	return true
 
 
 func load_player_state(peer_key: String) -> Dictionary:
@@ -175,11 +189,16 @@ func load_shore_animals() -> Dictionary:
 	return _read_json("%s/%s/shore_animals.json" % [WORLDS_ROOT, active_world_id])
 
 
-func _write_json(path: String, data: Dictionary) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data, "	"))
-		f.close()
+func _write_json(path: String, data: Dictionary) -> bool:
+	var temporary := path + ".tmp"
+	var f := FileAccess.open(temporary, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(data, "\t"))
+	f.flush()
+	var ok := f.get_error() == OK
+	f.close()
+	return ok and DirAccess.rename_absolute(temporary, path) == OK
 
 
 func _read_json(path: String) -> Dictionary:

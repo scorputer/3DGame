@@ -20,6 +20,8 @@ const PREVIEW_RULES := preload("res://resources/ecology/sanctuary_diversity.tres
 @onready var status_label: Label = $CanvasLayer/RootLayout/BottomBar/StatusLabel
 
 var palette := preload("res://scripts/creator/part_palette.gd").new()
+var _parent_dna: CreatureDNA
+var _visit_state := {}
 var _tap_kind := ""
 var _inspecting_placement := false
 var _transform_panel := VBoxContainer.new()
@@ -45,8 +47,13 @@ var _changed_by_drag := false
 var _under_box := -1
 var touch_navigation := preload("res://scripts/core/touch_navigation.gd").new()
 var working_dna: CreatureDNA = null
-var _orbit_dragging: bool = false
-var _last_mouse_pos: Vector2 = Vector2.ZERO
+const DIRECT_EDITS := ["move", "resize", "rotate", "bend", "thickness"]
+var _contacts := {}
+var _guard_finger := -2
+var _hold_framing := false
+var _frame_fov := -1.0
+var _frame_size := Vector2.ZERO
+var _frame_rotation := Basis()
 var _selected_joint_idx: int = 1
 var _armed_part_id: String = ""
 var _pointer := -2 # -1 is the mouse, nonnegative IDs belong to fingers.
@@ -74,7 +81,11 @@ var _exporting_card := false
 
 
 func _ready() -> void:
+	$CanvasLayer/RootLayout/BottomBar.add_child(OceanScore.make_button())
+	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	$StudioCamera.add_child(touch_navigation)
+	# The Lab routes each touch once, after deciding who owns it.
+	touch_navigation.set_process_input(false)
 	rig.preview_mode = true
 	var ped := get_node_or_null("StudioStage/Pedestal") as MeshInstance3D
 	if ped:
@@ -83,6 +94,14 @@ func _ready() -> void:
 		)
 	working_dna = DNAStorage.active_player_dna.duplicate(true) if DNAStorage.active_player_dna else CreatureDNA.create_default()
 	WorldSaveManager.register_lineage(working_dna)
+	if WorldSaveManager.in_discovery():
+		_visit_state = WorldSaveManager.load_player_state("peer_1")
+		_parent_dna = CreatureDNA.from_dict(_visit_state.dna) if _visit_state.has("dna") else working_dna.duplicate(true)
+		var visit: Dictionary = _visit_state.get("evolution_visit", {})
+		if visit.get("lineage", "") == _parent_dna.lineage_id:
+			working_dna = _parent_dna.duplicate(true)
+			working_dna.biolum_color_hex = visit.get("glow", working_dna.biolum_color_hex)
+		$CanvasLayer/RootLayout/BottomBar/BackMenuBtn.text = "Return to world"
 	palette.discovery_dna = working_dna
 
 	species_input.text = working_dna.species_name
@@ -183,24 +202,11 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouse and touch_navigation.pinched:
-		_orbit_dragging = false
-		return
-	if event is InputEventMouseButton:
-		if _spine.visible and event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+	if event is InputEventMouseButton and event.pressed and _spine.visible and _pointer == -2:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_adjust_selected_joint_radius(0.08)
-			return
-		elif _spine.visible and event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_adjust_selected_joint_radius(-0.08)
-			return
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			_orbit_dragging = event.pressed
-			_last_mouse_pos = event.position
-	elif event is InputEventMouseMotion and _orbit_dragging:
-		var delta: Vector2 = event.position - _last_mouse_pos
-		_last_mouse_pos = event.position
-		turntable.rotate_y(delta.x * 0.012)
-		turntable.rotation.x = clampf(turntable.rotation.x + delta.y * 0.008, -0.75, 0.75)
 
 
 func _on_species_name_changed(new_text: String) -> void:
@@ -307,6 +313,8 @@ func _on_import_code_pressed() -> void:
 	_selection.clear()
 	_inspecting_placement = false
 	set_joint_handles_visible(false)
+	if _parent_dna:
+		imported.lineage_id = _parent_dna.lineage_id
 	working_dna = imported
 	WorldSaveManager.register_lineage(working_dna)
 	palette.discovery_dna = working_dna
@@ -320,12 +328,24 @@ func _on_import_code_pressed() -> void:
 
 
 func _on_spawn_world_pressed() -> void:
-	DNAStorage.active_player_dna = working_dna.duplicate(true)
-	DNAStorage.save_dna_json(DNAStorage.active_player_dna)
 	if WorldSaveManager.in_discovery():
 		var state := WorldSaveManager.load_player_state("peer_1")
-		state["dna"] = working_dna.to_dict()
-		WorldSaveManager.save_player_state("peer_1", state)
+		var error := _evolution_error(state)
+		if not error.is_empty():
+			status_label.text = error
+			return
+		var visit: Dictionary = state.evolution_visit
+		working_dna.parent_hashes = PackedStringArray([str(visit.parent), str(visit.mate)])
+		state.ep = int(state.ep) - int(working_dna.upgrade_quote(_parent_dna).cost)
+		state.evolution_visit = {}
+		state.nutrition = 0.0
+		state.dna = working_dna.to_dict()
+		# Commit lineage, offspring and remaining balance in one player snapshot.
+		if not WorldSaveManager.save_player_state("peer_1", state):
+			status_label.text = "Could not save this offspring. Your visit is still available."
+			return
+	DNAStorage.active_player_dna = working_dna.duplicate(true)
+	DNAStorage.save_dna_json(DNAStorage.active_player_dna)
 	if WorldSaveManager.active_world_id.is_empty():
 		var habitat := WorldSaveManager.preview_habitat
 		var title := "Ocean Lab Preview" if habitat == "ocean" else "Lab_Preview_World"
@@ -334,7 +354,23 @@ func _on_spawn_world_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
 
 
+func _evolution_error(state: Dictionary) -> String:
+	var visit: Dictionary = state.get("evolution_visit", {})
+	if _parent_dna == null or visit.is_empty() or visit.get("lineage") != _parent_dna.lineage_id or visit.get("parent") != _parent_dna.genome_hash:
+		return "Mate with a nearby adult forager to open an evolution visit."
+	var quote := working_dna.upgrade_quote(_parent_dna)
+	for kind in quote.added:
+		if not CreatureDNA.PART_CATALOG.has(kind) or not WorldSaveManager.part_available(kind, working_dna):
+			return "Discover this part in your world before adding it."
+	var missing := int(quote.cost) - int(state.get("ep", 0))
+	return "Earn %d more EP or reduce your upgrades." % missing if missing > 0 else ""
+
+
 func _on_back_menu_pressed() -> void:
+	if WorldSaveManager.in_discovery() and _parent_dna:
+		DNAStorage.active_player_dna = _parent_dna.duplicate(true)
+		get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
+		return
 	DNAStorage.active_player_dna = working_dna.duplicate(true)
 	get_tree().change_scene_to_file("res://scenes/main/main.tscn")
 
@@ -361,6 +397,14 @@ func _apply_and_refresh(msg: String) -> void:
 		+ "[b]Chief Scientist:[/b] %s" % viability
 	)
 	status_label.text = msg
+	if _parent_dna:
+		var commit_button := $CanvasLayer/RootLayout/BottomBar/SpawnWorldBtn as Button
+		var quote := working_dna.upgrade_quote(_parent_dna)
+		commit_button.text = "Hatch · %d / %d EP" % [quote.cost, int(_visit_state.get("ep", 0))]
+		commit_button.tooltip_text = _evolution_error(_visit_state)
+		commit_button.disabled = not commit_button.tooltip_text.is_empty()
+		if commit_button.disabled:
+			status_label.text = commit_button.tooltip_text
 	_refresh_part_card()
 
 
@@ -462,6 +506,7 @@ func _adjust_selected_joint_radius(delta: float) -> void:
 
 
 func _on_joint_radius_slider_changed(val: float) -> void:
+	_hold_framing = true
 	_ensure_segment_radii_sized()
 	_selected_joint_idx = clampi(_selected_joint_idx, 0, working_dna.segment_radii.size() - 1)
 	working_dna.segment_radii[_selected_joint_idx] = val
@@ -469,8 +514,11 @@ func _on_joint_radius_slider_changed(val: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pointer != -2 and is_node_ready():
-		_end_drag(true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		_contacts.clear()
+		_guard_finger = -2
+		if _pointer != -2:
+			_end_drag(true)
 
 
 func _build_segment_controls(right: VBoxContainer) -> void:
@@ -546,6 +594,7 @@ func set_joint_handles_visible(show_handles: bool) -> void:
 
 
 func _start_segment(point: Vector2, id: int, index: int, thickness: bool) -> void:
+	_hold_framing = true
 	_selected_joint_idx = index
 	_sync_segment_controls()
 	_pointer = id
@@ -587,11 +636,48 @@ func _raycast_layer(screen_pos: Vector2, mask: int) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(params)
 
 
+func _route_touch(event: InputEvent) -> bool:
+	# While a handle or GUI control owns the first finger, other fingers cannot
+	# start a pinch, steal the control, or move the stage after the owner lifts.
+	var first := _contacts.is_empty()
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled:
+			_contacts[event.index] = true
+			if first and touch_navigation._over_ui(event.position):
+				_guard_finger = event.index
+		else:
+			_contacts.erase(event.index)
+	if _gesture in DIRECT_EDITS and _pointer >= 0:
+		_guard_finger = _pointer
+	if _guard_finger != -2:
+		var ignore: bool = event.index != _guard_finger
+		if _contacts.is_empty():
+			_guard_finger = -2
+			touch_navigation.fingers.clear()
+			touch_navigation.pinched = false
+		return ignore
+	var was_pinching := touch_navigation.pinched
+	touch_navigation._input(event)
+	if was_pinching or touch_navigation.pinched:
+		if _pointer != -2:
+			_end_drag(true)
+		return true
+	return false
+
+
 func _input(event: InputEvent) -> void:
 	if not is_node_ready():
 		return
 	var id := -1
+	if event is InputEventMagnifyGesture:
+		if _guard_finger == -2 and _gesture not in DIRECT_EDITS:
+			touch_navigation._input(event)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if _route_touch(event):
+			get_viewport().set_input_as_handled()
+			return
 		id = event.index
 	elif not (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return
@@ -609,6 +695,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		elif id == _pointer:
 			if _gesture in ["body_tap", "clear_tap"] and not event.canceled and event.position.distance_to(_drag_origin) <= 8.0:
+				_inspecting_placement = false
+				_selection.clear()
+				_sync_transform_controls()
+				_box.hide()
 				set_joint_handles_visible(_gesture == "body_tap")
 			elif _gesture == "pending" and not event.canceled and event.position.distance_to(_drag_origin) <= 8.0:
 				_last_tap_index = _editing
@@ -679,10 +769,6 @@ func _begin_drag(point: Vector2, id: int, twice := false) -> bool:
 		if index < 0:
 			var body_hit := not _raycast_layer(point, 32768).is_empty()
 			if _tap_kind == "" or not body_hit:
-				_inspecting_placement = false
-				_selection.clear()
-				_sync_transform_controls()
-				_box.hide()
 				_pointer = id
 				_drag_origin = point
 				_gesture = "body_tap" if body_hit else "clear_tap"
@@ -912,6 +998,7 @@ func _sync_transform_controls() -> void:
 
 
 func _edit_part_axis(value: float, control: int) -> void:
+	_hold_framing = true
 	if not _inspecting_placement or _selection.is_empty():
 		return
 	var axis := control % 3
@@ -955,8 +1042,16 @@ func _process(delta: float) -> void:
 		rig.apply_dna(working_dna)
 		_spine.dirty = true
 		_sync_segment_controls()
-	if _gesture not in ["move", "resize", "rotate", "bend", "thickness"]:
+	var view_size := get_viewport().get_visible_rect().size
+	var fov: float = $StudioCamera.fov
+	var changed_view := fov != _frame_fov or view_size != _frame_size or not turntable.basis.is_equal_approx(_frame_rotation)
+	if not _inspecting_placement and not _spine.visible:
+		_hold_framing = false
+	if _gesture not in DIRECT_EDITS and (changed_view or not _hold_framing):
 		_frame_preview()
+		_frame_fov = fov
+		_frame_size = view_size
+		_frame_rotation = turntable.basis
 	if _gesture == "pending" or _under_box >= 0:
 		_held += delta
 		if _held >= 0.45:
@@ -1036,6 +1131,7 @@ func _activate_box() -> void:
 
 
 func _begin_box_edit(point: Vector2) -> void:
+	_hold_framing = true
 	var camera := $StudioCamera as Camera3D
 	var mount := _part_mount(_editing)
 	_edit_backup = working_dna.parts.duplicate(true)

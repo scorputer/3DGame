@@ -118,6 +118,26 @@ func food_efficiency(food: String) -> float:
 	return best if best >= 0.0 else float(BASIC_DIET.get(food, 0.0))
 
 
+func upgrade_quote(parent: CreatureDNA) -> Dictionary:
+	# Count newly expressed parts by type. Moving, resizing or removing an
+	# inherited part is free, and removals cannot finance different additions.
+	var counts := {}
+	for part in parent.parts:
+		var kind: String = part.part_id
+		counts[kind] = int(counts.get(kind, 0)) + 1
+	var added := {}
+	var cost := maxi(0, int(SKIN_CATALOG[skin_archetype].cost) - int(SKIN_CATALOG[parent.skin_archetype].cost))
+	for part in parts:
+		var kind: String = part.part_id
+		if int(counts.get(kind, 0)) > 0:
+			counts[kind] -= 1
+		else:
+			added[kind] = true
+			if PART_CATALOG.has(kind):
+				cost += int(PART_CATALOG[kind].cost)
+	return {"cost": cost, "added": added.keys()}
+
+
 func compute_derived_stats() -> Dictionary:
 	var skin: Dictionary = SKIN_CATALOG.get(skin_archetype, SKIN_CATALOG["mucous"])
 	var thrust := 20.0

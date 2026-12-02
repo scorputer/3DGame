@@ -8,6 +8,7 @@ extends Control
 @onready var vitals_label: Label = $TopBar/VitalsPanel/VitalsLabel
 @onready var toast_label: Label = $BottomBar/ToastLabel
 
+var _outcome_until := 0
 var tutorial_director: TutorialDirector = null
 
 
@@ -44,5 +45,10 @@ func _on_vitals(_actor_id: String, hp: float, hydration: float, atp: float, ep: 
 
 
 func _on_toast(msg: String) -> void:
-	if toast_label:
+	if toast_label and Time.get_ticks_msec() >= _outcome_until:
 		toast_label.text = msg
+
+
+func hold_outcome(message: String) -> void:
+	toast_label.text = message
+	_outcome_until = Time.get_ticks_msec() + 3200

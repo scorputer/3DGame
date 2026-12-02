@@ -29,7 +29,7 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="CenterContainer/PanelContainer/VBox"]
 layout_mode = 2
-text = "LUCA: Genesis to Cosmos — v1.0.10-alpha (Godot 4.7.2)"
+text = "LUCA: Genesis to Cosmos — v1.0.11-alpha (Godot 4.7.2)"
 horizontal_alignment = 1
 
 [node name="SculptLabButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
