@@ -80,6 +80,11 @@ def main():
         "unit", [GODOT, "--headless", "res://tests/run_tests.tscn"],
         output, env, r"=== SUMMARY: [1-9]\d* passed, 0 failed ===",
     )
+    simulation = run(
+        "multiscale-simulation",
+        [GODOT, "--headless", "--script", "tests/test_multiscale_simulation.gd"],
+        output, env, r"=== MULTISCALE SIMULATION: [1-9]\d* passed, 0 failed ===",
+    )
     # Launch through project.godot so a broken player entry scene fails CI.
     startup = run(
         "startup", [GODOT, "--headless", "--quit-after", "5"], output, env,
@@ -138,7 +143,7 @@ def main():
                     f"res://tests/{scene}.tscn"],
             output, env, rf"=== {marker}: [1-9]\d* passed, 0 failed ===",
         ))
-    passed = all((units, startup, touch, motion, encounter, discovery,
+    passed = all((units, simulation, startup, touch, motion, encounter, discovery,
                   lobby, gestures, feeding, ocean, *extra_gates))
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
