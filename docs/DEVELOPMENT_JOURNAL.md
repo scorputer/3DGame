@@ -11,3 +11,8 @@ Record one dated entry per work batch. Label evidence **Verified**, **Unverified
 - **Next:** get fresh integrated GitHub QA; split physical-environment and living-systems prototypes at the same contract; keep the current gameplay path unchanged.
 
 Local scaffold check: `godot --headless --path . --script tests/test_multiscale_simulation.gd`.
+
+### Integration outcome
+
+- **Verified:** [fresh PR #8 gameplay, visual and replay QA passed](https://github.com/scorputer/3DGame/actions/runs/47557062567) on the integration test merge `6490ea2` with head `c0922ea` and base `68442a5`. PR #8 was then merged to `main` as [`4476b45`](https://github.com/scorputer/3DGame/commit/4476b452c55f9ea65482946519f4160c342d235e). The divergent `godot472` branch and its PR remain intact.
+- **Verified locally on the scaffold candidate:** project import, 180-file static validation, normal startup, 42 baseline unit tests, mobile touch, 15 Discovery route checks, 26 editor gesture checks, and 15 multiscale checks. Full CI for this scaffold is separate from PR #8.
