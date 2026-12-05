@@ -69,7 +69,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="LeftPanel" type="PanelContainer" parent="CanvasLayer/RootLayout"]
+[node name="LeftPanel" type="PanelContainer" parent="CanvasLayer/RootLayout" groups=["touch_ui"]]
 layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
@@ -94,6 +94,16 @@ text = "3D CREATURE SCULPTING LAB"
 [node name="SpeciesNameInput" type="LineEdit" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
 placeholder_text = "Species Name"
+
+[node name="SymmetryCheck" type="CheckButton" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+button_pressed = true
+text = "Mirror new placements"
+tooltip_text = "Applies to every new part. On the centerline, place one. Existing pairs stay linked."
+
+[node name="PartsVBox" type="VBoxContainer" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="SkinLabel" type="Label" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
@@ -145,27 +155,11 @@ max_value = 2.2
 step = 0.05
 value = 1.0
 
-[node name="BoneLabel" type="Label" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-text = "Attach New Part To Bone:"
-
-[node name="BoneOption" type="OptionButton" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-
-[node name="SymmetryCheck" type="CheckButton" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-button_pressed = true
-text = "Bilateral Symmetry"
-
-[node name="PartsVBox" type="VBoxContainer" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
-layout_mode = 2
-theme_override_constants/separation = 3
-
 [node name="UndoPartBtn" type="Button" parent="CanvasLayer/RootLayout/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
 text = "Undo Last Part"
 
-[node name="RightPanel" type="PanelContainer" parent="CanvasLayer/RootLayout"]
+[node name="RightPanel" type="PanelContainer" parent="CanvasLayer/RootLayout" groups=["touch_ui"]]
 layout_mode = 1
 anchors_preset = 11
 anchor_left = 1.0
@@ -218,7 +212,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Import DNA"
 
-[node name="BottomBar" type="HBoxContainer" parent="CanvasLayer/RootLayout"]
+[node name="BottomBar" type="HBoxContainer" parent="CanvasLayer/RootLayout" groups=["touch_ui"]]
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0

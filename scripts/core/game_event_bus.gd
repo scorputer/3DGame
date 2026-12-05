@@ -3,12 +3,14 @@ extends Node
 ## Also registers core InputMap bindings programmatically so project.godot stays minimal.
 
 signal creature_fed(actor_id: String, ep_gained: int, world_pos: Vector3)
+signal food_eaten(eater: Node3D, food: String)
 signal social_call_emitted(actor_id: String, world_pos: Vector3, radius: float, social_power: float)
 signal bio_flash_triggered(actor_id: String, world_pos: Vector3, radius: float)
 signal geyser_launched(actor_id: String, world_pos: Vector3, impulse: Vector3)
 signal desiccation_tick(actor_id: String, hydration: float, drain_rate: float, on_land: bool)
 signal vitals_updated(actor_id: String, hp: float, hydration: float, atp: float, ep: int)
 signal species_encountered(actor_id: String, other_species: String, attitude: String)
+signal close_encounter(actor_id: String, ep: int, pigment: String)
 signal biome_loaded(profile: Resource)
 signal world_toast(message: String)
 
@@ -26,6 +28,9 @@ func _ensure_input_actions() -> void:
 		"sprint": KEY_SPACE,
 		"social_call": KEY_C,
 		"bio_flash": KEY_F,
+		"feed": KEY_E,
+		"swim_up": KEY_R,
+		"swim_down": KEY_V,
 	}
 	for action_name in bindings.keys():
 		if not InputMap.has_action(action_name):

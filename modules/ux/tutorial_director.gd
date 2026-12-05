@@ -16,7 +16,7 @@ var _beacon: MeshInstance3D = null
 func _ready() -> void:
 	_build_3d_beacon()
 	_configure_adaptive_steps()
-	GameEventBus.creature_fed.connect(_on_fed)
+	GameEventBus.food_eaten.connect(_on_fed)
 	GameEventBus.geyser_launched.connect(_on_geyser)
 	GameEventBus.social_call_emitted.connect(_on_social_call)
 	GameEventBus.bio_flash_triggered.connect(_on_bio_flash)
@@ -44,6 +44,14 @@ func _configure_adaptive_steps() -> void:
 	var is_sanctuary := rules != null and rules.zero_punishment_sandbox
 	var is_darwinian := rules != null and rules.mode == EcologyRuleset.Mode.DARWINIAN_CRUCIBLE
 
+	if WorldSaveManager.in_ocean():
+		steps = [
+			{"id": "feed", "title": "First waters", "instruction": "Let the current carry you to green food. Steer with WASD or drag. R / V changes depth.", "target": 3},
+			{"id": "call", "title": "Other swimmers", "instruction": "Tap Call or press C. Follow the pale ripple toward the swimmer that answers.", "target": 1},
+			{"id": "done", "title": "Open ocean", "instruction": "Feeding grows your body and strengthens your swimming stroke.", "target": 1},
+		]
+		_beacon.hide()
+		return
 	steps = [
 		{
 			"id": "feed",
@@ -87,7 +95,7 @@ func restart_tour() -> void:
 	step_index = 0
 	_spores_eaten = 0
 	if _beacon:
-		_beacon.visible = true
+		_beacon.visible = not WorldSaveManager.in_ocean()
 	_emit_current_step()
 
 
@@ -106,7 +114,9 @@ func _process(delta: float) -> void:
 	_beacon.scale = Vector3(s, s, s)
 
 
-func _on_fed(_actor_id: String, _ep: int, _pos: Vector3) -> void:
+func _on_fed(eater: Node3D, food: String) -> void:
+	if not eater is CreatureRig or food != "spores":
+		return
 	if not active or _current_id() != "feed":
 		return
 	_spores_eaten += 1
@@ -117,6 +127,8 @@ func _on_fed(_actor_id: String, _ep: int, _pos: Vector3) -> void:
 
 
 func _on_geyser(_actor_id: String, _pos: Vector3, _imp: Vector3) -> void:
+	if active and not WorldSaveManager.in_ocean():
+		GameEventBus.world_toast.emit("Hydrothermal Slingshot! +35 ATP boost toward the shoreline!")
 	if active and _current_id() == "geyser":
 		_advance()
 

@@ -14,9 +14,13 @@ ENGINE_ERROR = re.compile(r"^\s*(?:SCRIPT ERROR|SHADER ERROR|ERROR):", re.M)
 # Every file must come from this invocation, including both sides of the UI check.
 EXPECTED_CAPTURES = {
     "creator_matrix": (
-        "00_baseline_scales", "chitin_after_input", "01_mucous_tadpole_3seg",
+        "00_baseline_scales", "palette_categories", "skin_palette", "palette_options", "paddle_fin",
+        "chitin_after_input", "01_mucous_tadpole_3seg",
         "02_scales_swimmer_8seg", "03_chitin_armored_16seg",
         "04_biolum_serpent_24seg", "05_feathers_glider_10seg",
+        *(f"stress_{skin}_{girth:03d}"
+          for skin in ("mucous", "scales", "chitin", "biolum", "feathers")
+          for girth in (40, 100, 220)),
     ),
     "biome_bench": (
         "01_creature_macro_closeup", "02_devonian_shoreline_wide",
@@ -37,7 +41,7 @@ def missing_captures(output):
     return missing
 
 
-def run(name, command, output, env, summary=None):
+def run(name, command, output, env, summary=None, timeout=240):
     """A Godot script error can leave the process exit code at zero."""
     log = output / f"{name}.log"
     print(f"Running {name}. Log: {log}", flush=True)
@@ -45,7 +49,7 @@ def run(name, command, output, env, summary=None):
         try:
             result = subprocess.run(
                 command, cwd=ROOT, env=env, stdout=stream,
-                stderr=subprocess.STDOUT, timeout=240, check=False,
+                stderr=subprocess.STDOUT, timeout=timeout, check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             print(error, file=stream)
@@ -80,7 +84,62 @@ def main():
     startup = run(
         "startup", [GODOT, "--headless", "--quit-after", "5"], output, env,
     )
-    passed = units and startup
+    touch = run(
+        "mobile-touch",
+        [GODOT, "--headless", "--fixed-fps", "60",
+         "res://tests/mobile_touch.tscn"],
+        output, env, r"=== MOBILE TOUCH SUMMARY: 0 failed ===",
+    )
+    motion = run(
+        "creature-motion",
+        [GODOT, "--headless", "--fixed-fps", "60",
+         "res://tests/creature_motion.tscn"],
+        output, env, r"=== MOTION SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    encounter = run(
+        "vent-encounter",
+        [GODOT, "--headless", "--fixed-fps", "60",
+         "res://tests/vent_encounter.tscn"],
+        output, env, r"=== VENT SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    discovery = run(
+        "discovery", [GODOT, "--headless", "--fixed-fps", "60",
+                      "res://tests/discovery.tscn"],
+        output, env, r"=== DISCOVERY SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    lobby = run(
+        "discovery-route", [GODOT, "--headless", "--fixed-fps", "60",
+                            "res://tests/discovery_route.tscn"],
+        output, env, r"=== DISCOVERY ROUTE: [1-9]\d* passed, 0 failed ===",
+    )
+    gestures = run(
+        "part-gestures", [GODOT, "--headless", "--fixed-fps", "60",
+                          "res://tests/editor_gestures.tscn"],
+        output, env, r"=== EDITOR GESTURES: [1-9]\d* passed, 0 failed ===",
+    )
+    feeding = run(
+        "discovery-feeding", [GODOT, "--headless", "--fixed-fps", "60",
+                              "res://tests/discovery_feeding.tscn"],
+        output, env, r"=== FEEDING SUMMARY: [1-9]\d* passed, 0 failed ===",
+    )
+    ocean = run(
+        "ocean-biome", [GODOT, "--headless", "--fixed-fps", "60",
+                        "res://tests/ocean_biome.tscn"],
+        output, env, r"=== OCEAN BIOME: [1-9]\d* passed, 0 failed ===",
+    )
+    extra_gates = []
+    for scene, marker in (("creature_framing", "FRAMING"),
+                          ("ocean_encounters", "OCEAN ENCOUNTERS"),
+                          ("first_swim", "FIRST SWIM"),
+                          ("torso_sculpt", "TORSO SCULPT"),
+                          ("contact_rewards", "CONTACT REWARDS")):
+        extra_gates.append(run(
+            scene, [GODOT, "--headless", "--fixed-fps", "60",
+                    f"res://tests/{scene}.tscn"],
+            output, env, rf"=== {marker}: [1-9]\d* passed, 0 failed ===",
+        ))
+    passed = all((units, startup, touch, motion, encounter, discovery,
+                  lobby, gestures, feeding, ocean, *extra_gates))
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
@@ -92,6 +151,21 @@ def main():
         ok = run(name, command, output, env,
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
+        for replay, marker in (("courtship", "COURTSHIP"), ("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
+            clip = output / f"{replay}.mp4"
+            recorded = run(
+                f"{replay}-replay",
+                [sys.executable, "tools/record_shoreline.py", str(clip)],
+                output, env,
+                rf"=== {marker} REPLAY: PASS ===",
+                # Allow the recorder to finish both rendering and video encoding.
+                timeout=735 if replay == "vent" else 375,
+            )
+            passed = passed and recorded and clip.is_file() and clip.stat().st_size > 0
+            if replay == "editor":
+                passed = passed and all((output / name).is_file() for name in
+                                        ("part-box.png", "torso-sculpt.png"))
     missing = missing_captures(output)
     for path in missing:
         print(f"Missing required capture: {path}", file=sys.stderr)

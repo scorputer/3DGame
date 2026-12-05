@@ -8,6 +8,7 @@ extends Control
 @onready var vitals_label: Label = $TopBar/VitalsPanel/VitalsLabel
 @onready var toast_label: Label = $BottomBar/ToastLabel
 
+var _outcome_until := 0
 var tutorial_director: TutorialDirector = null
 
 
@@ -16,11 +17,12 @@ func _ready() -> void:
 	GameEventBus.vitals_updated.connect(_on_vitals)
 	GameEventBus.world_toast.connect(_on_toast)
 
-	tutorial_director = get_tree().root.find_child("TutorialDirector", true, false) as TutorialDirector
+	tutorial_director = get_parent().get_parent().get_node_or_null("TutorialDirector") as TutorialDirector
 	if tutorial_director:
 		tutorial_director.tutorial_step_changed.connect(_on_tutorial_step_changed)
 		guide_button.pressed.connect(tutorial_director.restart_tour)
 		skip_button.pressed.connect(tutorial_director.skip_tour)
+		tutorial_director._emit_current_step()
 
 
 func _on_tutorial_step_changed(title: String, instruction: String, progress_text: String) -> void:
@@ -36,8 +38,17 @@ func _on_desiccation(_actor_id: String, hydration: float, drain: float, on_land:
 func _on_vitals(_actor_id: String, hp: float, hydration: float, atp: float, ep: int) -> void:
 	if vitals_label:
 		vitals_label.text = "HP: %d%% | Hydration: %d%% | ATP: %d%% | EP: %d" % [int(hp), int(hydration), int(atp), ep]
+		if WorldSaveManager.in_ocean():
+			var rig := get_parent().get_parent().get_node_or_null("Players/" + _actor_id) as CreatureRig
+			if rig:
+				vitals_label.text += "  |  Body growth %d%%" % roundi(100.0 * rig.nutrition / CreatureRig.ADULT_NUTRITION)
 
 
 func _on_toast(msg: String) -> void:
-	if toast_label:
+	if toast_label and Time.get_ticks_msec() >= _outcome_until:
 		toast_label.text = msg
+
+
+func hold_outcome(message: String) -> void:
+	toast_label.text = message
+	_outcome_until = Time.get_ticks_msec() + 3200

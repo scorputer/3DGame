@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, develop, godot472]
   pull_request:
-    branches: [main, godot472]
+    branches: [main, godot472, qa/surface-editor]
   workflow_dispatch:
 
 permissions:
@@ -16,13 +16,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Install Godot and software rendering dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          sudo apt-get install -y ffmpeg xvfb xauth libgl1-mesa-dri
           curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
@@ -31,6 +33,18 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: xvfb-run -a -s "-screen 0 1280x720x24" python tools/verify_qa.py
+      - name: Record the previous movement build with the identical replay
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          QA_OUTPUT: ${{ steps.qa.outputs.evidence }}
+        run: |
+          baseline="$RUNNER_TEMP/creature-motion-baseline"
+          mkdir -p "$baseline"
+          git archive 1f848f36689c44f5ed207695ff130ae563b2d178 | tar -x -C "$baseline"
+          cp tools/shoreline_replay.gd "$baseline/tools/shoreline_replay.gd"
+          "$GODOT_BIN" --headless --path "$baseline" --import
+          xvfb-run -a python "$baseline/tools/record_shoreline.py" "$QA_OUTPUT/shoreline-before.mp4" > "$QA_OUTPUT/shoreline-before.log" 2>&1
+          grep -Fq '=== SHORELINE REPLAY: PASS ===' "$QA_OUTPUT/shoreline-before.log"
       - name: Upload logs and captures from this run
         if: always() && steps.qa.outputs.evidence != ''
         uses: actions/upload-artifact@v4

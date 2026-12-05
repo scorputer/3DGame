@@ -7,15 +7,23 @@ extends Node3D
 @export var world_size: float = 112.0
 @export var grid_resolution: int = 72
 
+var basin: OceanBasin
 var water_plane: MeshInstance3D = null
 
 
 func _ready() -> void:
-	_build_sloped_terrain()
+	var ocean := WorldSaveManager.in_ocean()
+	basin = OceanBasin.new()
+	basin.ocean = ocean
+	if not ocean:
+		_build_sloped_terrain()
+		basin.floor_material = $ShorelineTerrainBody.get_child(0).material_override
+		_build_cooksonia_multimesh()
+		_build_stromatolite_domes()
+		_build_coastal_shale_outcrops()
+	add_child(basin)
 	_build_tidal_water()
-	_build_cooksonia_multimesh()
-	_build_stromatolite_domes()
-	_build_coastal_shale_outcrops()
+	basin.follow([Vector3.ZERO])
 	GameEventBus.biome_loaded.emit(profile)
 
 
@@ -86,7 +94,7 @@ func _build_tidal_water() -> void:
 	water_plane = MeshInstance3D.new()
 	water_plane.name = "TidalWaterSurface"
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(world_size, world_size)
+	plane.size = Vector2(420, 420)
 	plane.subdivide_width = 64
 	plane.subdivide_depth = 64
 	water_plane.mesh = plane
@@ -95,6 +103,7 @@ func _build_tidal_water() -> void:
 	sm.shader = sh
 	var wl := profile.water_level_y if profile else 0.25
 	sm.set_shader_parameter("water_level_y", wl)
+	sm.set_shader_parameter("open_ocean", basin.ocean)
 	water_plane.material_override = sm
 	water_plane.position.y = wl
 	add_child(water_plane)
@@ -295,6 +304,7 @@ func _build_stromatolite_domes() -> void:
 		"stromatolite", Color("#22341c"), Color("#5d7840"), 0.06, 0.58, 0.90, 10.0, FastNoiseLite.TYPE_CELLULAR
 	)
 	add_child(mmi)
+	_add_rock_collision(mm)
 
 
 func _build_shale_rock_mesh() -> ArrayMesh:
@@ -362,3 +372,38 @@ func _build_coastal_shale_outcrops() -> void:
 		"shale_rock", Color("#2a2622"), Color("#564c42"), 0.055, 0.62, 0.92, 11.0, FastNoiseLite.TYPE_CELLULAR
 	)
 	add_child(mmi)
+	_add_rock_collision(mm)
+
+## Bake the instance transforms into one static collider so slopes and rock tops
+## agree with the rendered mesh, including nonuniformly scaled outcrops.
+func _add_rock_collision(instances: MultiMesh) -> void:
+	var source_faces := instances.mesh.get_faces()
+	var faces := PackedVector3Array()
+	for index in range(instances.instance_count):
+		faces.append_array(instances.get_instance_transform(index) * source_faces)
+	if faces.is_empty():
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	var body := StaticBody3D.new()
+	body.add_child(collider)
+	add_child(body)
+
+
+func _physics_process(_delta: float) -> void:
+	var points: Array[Vector3] = []
+	var local_player: CreatureRig
+	for rig: CreatureRig in get_tree().get_nodes_in_group("player_creatures"):
+		points.append(rig.global_position)
+		if rig.is_multiplayer_authority():
+			local_player = rig
+	if points.is_empty():
+		return
+	basin.follow(points)
+	if local_player:
+		var p := local_player.global_position
+		water_plane.position.x = floorf(p.x / OceanBasin.TILE) * OceanBasin.TILE
+		water_plane.position.z = floorf(p.z / OceanBasin.TILE) * OceanBasin.TILE

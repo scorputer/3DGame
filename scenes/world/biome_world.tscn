@@ -58,10 +58,11 @@ spawn_path = NodePath("../Players")
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 
-[node name="HudPanel" type="HBoxContainer" parent="CanvasLayer"]
+[node name="HudPanel" type="HBoxContainer" parent="CanvasLayer" groups=["touch_ui"]]
 offset_left = 16.0
 offset_top = 12.0
-offset_right = 1240.0
+anchor_right = 1.0
+offset_right = -16.0
 offset_bottom = 48.0
 theme_override_constants/separation = 12
 
@@ -77,6 +78,10 @@ text = "3D Creature Lab"
 layout_mode = 2
 text = "Save World"
 
+[node name="FeedButton" type="Button" parent="CanvasLayer/HudPanel"]
+visible = false
+text = "Feed (E)"
+
 [node name="DiegeticHUD" type="Control" parent="CanvasLayer"]
 layout_mode = 3
 anchors_preset = 15
@@ -87,7 +92,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("4_hud")
 
-[node name="TopBar" type="VBoxContainer" parent="CanvasLayer/DiegeticHUD"]
+[node name="TopBar" type="VBoxContainer" parent="CanvasLayer/DiegeticHUD" groups=["touch_ui"]]
 offset_left = 16.0
 offset_top = 56.0
 offset_right = 920.0
@@ -120,7 +125,7 @@ layout_mode = 2
 layout_mode = 2
 text = "HP: 100% | Hydration: 100% | ATP: 100% | EP: 50"
 
-[node name="BottomBar" type="PanelContainer" parent="CanvasLayer/DiegeticHUD"]
+[node name="BottomBar" type="PanelContainer" parent="CanvasLayer/DiegeticHUD" groups=["touch_ui"]]
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0

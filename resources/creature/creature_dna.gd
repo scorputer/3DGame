@@ -7,14 +7,20 @@ extends Resource
 const DNA_VERSION := 2
 const MIN_SPINE_SEGMENTS := 2
 const MAX_SPINE_SEGMENTS := 24
+const LAND_GRIP_REQUIRED := 24.0
+const LAND_DRYING_RESISTANCE := 0.70
+const BASIC_DIET := {"spores": 0.75, "tissue": 0.25}
 
 const PART_CATALOG := {
-	"fin": {"name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
-	"limb": {"name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
-	"mandible": {"name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03},
-	"siphon": {"name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
-	"eye": {"name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
-	"plate": {"name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
+	"thermal_pit": {"sprint_atp": 0.20, "name": "Thermal Pit", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 0.0, "drag": 0.01},
+	"filter_mouth": {"sprint_atp": 0.30, "name": "Filter Mouth", "cost": 10, "thrust": 0.0, "grip": 0.0, "armor": 0.0, "bite": -1.0, "social": 0.0, "drag": 0.02, "diet": {"spores": 1.00, "tissue": 0.15}},
+	"paddle_fin": {"rig_kind": "fin", "sprint_atp": 0.85, "name": "Paddle Fin", "cost": 18, "thrust": 26.0, "grip": -2.0, "armor": 0.0, "bite": 0.0, "social": 0.0, "drag": 0.03},
+	"fin": {"sprint_atp": 0.5, "name": "Hydro-Fin", "cost": 10, "thrust": 16.0, "grip": 2.0, "armor": 0.0, "bite": 0.0, "social": 2.0, "drag": -0.04},
+	"limb": {"sprint_atp": 1.0, "name": "Ossified Limb", "cost": 15, "thrust": 5.0, "grip": 22.0, "armor": 4.0, "bite": 2.0, "social": 0.0, "drag": 0.05},
+	"mandible": {"sprint_atp": 0.55, "name": "Serrated Mandible", "cost": 15, "thrust": -2.0, "grip": 0.0, "armor": 2.0, "bite": 24.0, "social": -5.0, "drag": 0.03, "diet": {"spores": 0.50, "tissue": 0.95}},
+	"siphon": {"sprint_atp": 0.35, "name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
+	"eye": {"sprint_atp": 0.15, "name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
+	"plate": {"sprint_atp": 0.65, "name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
 }
 
 const SKIN_CATALOG := {
@@ -54,6 +60,8 @@ const SKIN_CATALOG := {
 @export var species_name: String = "Proto-LUCA"
 @export var creator_id: String = "local_player"
 @export var genome_hash: String = ""
+## Discovery follows the founding genome across subsequent edits.
+@export var lineage_id: String = ""
 @export var parent_hashes: PackedStringArray = PackedStringArray()
 
 @export_group("Morphology")
@@ -63,6 +71,8 @@ const SKIN_CATALOG := {
 @export_range(0.4, 2.2) var body_girth_scale: float = 1.0
 ## Optional per-segment radius multipliers (0.35..2.5) for sculpted heads, waists, and tails
 @export var segment_radii: Array = []
+## X/Y bend the cross-section. Z is longitudinal displacement as a fraction of body length.
+@export var segment_offsets := PackedVector3Array()
 ## Array of Dictionaries: {part_id, bone_name, offset: [x,y,z], rot_deg: [x,y,z], scale: float, side: int}
 @export var parts: Array = []
 
@@ -99,6 +109,35 @@ func apply_skin_defaults(archetype_id: String) -> void:
 	biolum_color_hex = str(s.get("biolum_hex", "#2cf5d8"))
 
 
+func food_efficiency(food: String) -> float:
+	var best := -1.0
+	for part in parts:
+		var diet: Dictionary = PART_CATALOG.get(part.get("part_id", ""), {}).get("diet", {})
+		if diet.has(food):
+			best = maxf(best, float(diet[food]))
+	return best if best >= 0.0 else float(BASIC_DIET.get(food, 0.0))
+
+
+func upgrade_quote(parent: CreatureDNA) -> Dictionary:
+	# Count newly expressed parts by type. Moving, resizing or removing an
+	# inherited part is free, and removals cannot finance different additions.
+	var counts := {}
+	for part in parent.parts:
+		var kind: String = part.part_id
+		counts[kind] = int(counts.get(kind, 0)) + 1
+	var added := {}
+	var cost := maxi(0, int(SKIN_CATALOG[skin_archetype].cost) - int(SKIN_CATALOG[parent.skin_archetype].cost))
+	for part in parts:
+		var kind: String = part.part_id
+		if int(counts.get(kind, 0)) > 0:
+			counts[kind] -= 1
+		else:
+			added[kind] = true
+			if PART_CATALOG.has(kind):
+				cost += int(PART_CATALOG[kind].cost)
+	return {"cost": cost, "added": added.keys()}
+
+
 func compute_derived_stats() -> Dictionary:
 	var skin: Dictionary = SKIN_CATALOG.get(skin_archetype, SKIN_CATALOG["mucous"])
 	var thrust := 20.0
@@ -106,6 +145,7 @@ func compute_derived_stats() -> Dictionary:
 	var armor: float = float(skin.get("armor", 6.0))
 	var bite := 5.0
 	var social := 10.0
+	var sprint_atp := 22.0
 	var total_ep: int = int(skin.get("cost", 0))
 	var drag: float = float(skin.get("friction", 0.2))
 	var com_bias := 0.0
@@ -121,6 +161,7 @@ func compute_derived_stats() -> Dictionary:
 		bite += float(def.get("bite", 0.0))
 		social += float(def.get("social", 0.0))
 		drag += float(def.get("drag", 0.0))
+		sprint_atp += float(def.sprint_atp)
 		total_ep += int(def.get("cost", 0))
 		var off: Array = p.get("offset", [0.0, 0.0, 0.0])
 		if off.size() >= 1:
@@ -137,10 +178,11 @@ func compute_derived_stats() -> Dictionary:
 		"social": maxf(0.0, social),
 		"desiccation_resistance": float(skin.get("desiccation_res", 0.15)),
 		"ep_cost": total_ep,
+		"sprint_atp": sprint_atp,
 		"water_speed_mult": water_speed_mult,
 		"land_speed_mult": land_speed_mult,
 		"com_asymmetry": absf(com_bias),
-		"terrestrial_viable": grip >= 24.0 and float(skin.get("desiccation_res", 0.15)) >= 0.70,
+		"terrestrial_viable": grip >= LAND_GRIP_REQUIRED and float(skin.get("desiccation_res", 0.15)) >= LAND_DRYING_RESISTANCE,
 	}
 
 
@@ -168,6 +210,62 @@ func get_segment_radius_mult(t: float) -> float:
 	return lerpf(r0, r1, frac)
 
 
+func segment_offset(index: int) -> Vector3:
+	return segment_offsets[index] if index >= 0 and index < segment_offsets.size() else Vector3.ZERO
+
+
+func spine_offset(t: float) -> Vector3:
+	if segment_offsets.is_empty():
+		return Vector3.ZERO
+	var last := spine_segment_count - 1
+	var station := clampf(t, 0.0, 1.0) * last
+	var i := mini(floori(station), last - 1)
+	var f := station - i
+	var a := segment_offset(i)
+	var b := segment_offset(i + 1)
+	var bend := a.cubic_interpolate(b, segment_offset(maxi(0, i - 1)), segment_offset(mini(last, i + 2)), f)
+	# Linear longitudinal interpolation keeps stations ordered for picking and UVs.
+	bend.z = lerpf(a.z, b.z, f)
+	return bend
+
+
+func set_segment_offset(index: int, value: Vector3) -> void:
+	if index < 0 or index >= spine_segment_count or not value.is_finite():
+		return
+	segment_offsets.resize(spine_segment_count)
+	var step := 1.0 / (spine_segment_count - 1)
+	var upper := segment_offset(index - 1).z + 0.85 * step if index > 0 else 0.35
+	var lower := segment_offset(index + 1).z - 0.85 * step if index < spine_segment_count - 1 else -0.35
+	segment_offsets[index] = Vector3(clampf(value.x, -1.5, 1.5), clampf(value.y, -1.5, 1.5),
+		clampf(value.z, lower, upper)).snappedf(0.0001)
+
+
+func resample_segments(count: int) -> void:
+	count = clampi(count, MIN_SPINE_SEGMENTS, MAX_SPINE_SEGMENTS)
+	if count == spine_segment_count:
+		return
+	var radii := []
+	var offsets := PackedVector3Array()
+	for i in range(count):
+		var t := float(i) / (count - 1)
+		if not segment_radii.is_empty():
+			radii.append(snappedf(get_segment_radius_mult(t), 0.01))
+		if not segment_offsets.is_empty():
+			offsets.append(spine_offset(t).snappedf(0.0001))
+	spine_segment_count = count
+	segment_radii = radii
+	segment_offsets = offsets
+
+
+static func part_stretch(part: Dictionary) -> Vector3:
+	var axes = part.get("stretch", [])
+	var result := Vector3.ONE
+	if axes is Array:
+		for axis in range(mini(3, axes.size())):
+			result[axis] = snappedf(clampf(float(axes[axis]), 0.35, 2.5), 0.01)
+	return result
+
+
 func _canonical_parts() -> Array:
 	var norm: Array = []
 	for p in parts:
@@ -192,11 +290,18 @@ func _canonical_parts() -> Array:
 			"scale": snappedf(float(p.get("scale", 1.0)), 0.01),
 			"side": int(p.get("side", 0)),
 		})
+		var stretch := part_stretch(p)
+		if not stretch.is_equal_approx(Vector3.ONE):
+			norm.back()["stretch"] = [stretch.x, stretch.y, stretch.z]
+		if p.has("surface_t"):
+			norm.back()["surface_t"] = snappedf(clampf(float(p.surface_t), 0.0, 1.0), 0.00001)
+			norm.back()["surface_angle"] = snappedf(float(p.get("surface_angle", 0.0)), 0.00001)
+			norm.back()["placement"] = int(p.get("placement", 0))
 	return norm
 
 
 func to_canonical_dict() -> Dictionary:
-	return {
+	var result := {
 		"dna_version": int(dna_version),
 		"species_name": str(species_name),
 		"creator_id": str(creator_id),
@@ -213,6 +318,16 @@ func to_canonical_dict() -> Dictionary:
 		"parts": _canonical_parts(),
 	}
 
+	# Keep existing hashes for creatures with a neutral spine.
+	var offsets := []
+	var bent := false
+	for value in segment_offsets:
+		offsets.append([value.x, value.y, value.z])
+		bent = bent or not value.is_zero_approx()
+	if bent:
+		result["segment_offsets"] = offsets
+	return result
+
 
 func recompute_hash() -> String:
 	var canonical := JSON.stringify(to_canonical_dict(), "", true)
@@ -226,6 +341,8 @@ func recompute_hash() -> String:
 func to_dict() -> Dictionary:
 	recompute_hash()
 	var d := to_canonical_dict()
+	if not lineage_id.is_empty():
+		d["lineage_id"] = lineage_id
 	d["genome_hash"] = genome_hash
 	return d
 
@@ -233,6 +350,7 @@ func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary) -> CreatureDNA:
 	var dna := CreatureDNA.new()
 	dna.dna_version = int(d.get("dna_version", DNA_VERSION))
+	dna.lineage_id = str(d.get("lineage_id", ""))
 	dna.species_name = str(d.get("species_name", "Imported Organism"))
 	dna.creator_id = str(d.get("creator_id", "unknown"))
 	var ph: Array = d.get("parent_hashes", [])
@@ -241,6 +359,23 @@ static func from_dict(d: Dictionary) -> CreatureDNA:
 	dna.spine_length_scale = clampf(float(d.get("spine_length_scale", 1.0)), 0.5, 2.5)
 	dna.spine_arch = clampf(float(d.get("spine_arch", 0.0)), -0.45, 0.45)
 	dna.body_girth_scale = clampf(float(d.get("body_girth_scale", 1.0)), 0.4, 2.2)
+	var raw_offsets = d.get("segment_offsets", [])
+	if raw_offsets is Array and not raw_offsets.is_empty():
+		var count := dna.spine_segment_count
+		dna.segment_offsets.resize(count)
+		var previous := -0.35
+		for i in range(count):
+			var entry = raw_offsets[i] if i < raw_offsets.size() else []
+			var v := Vector3.ZERO
+			if entry is Array and entry.size() == 3 and entry.all(func(n): return n is float or n is int):
+				v = Vector3(float(entry[0]), float(entry[1]), float(entry[2]))
+				if not v.is_finite():
+					v = Vector3.ZERO
+			var t := float(i) / (count - 1)
+			var gap := 0.15 / (count - 1)
+			var station := clampf(t - v.z, previous + (gap if i > 0 else 0.0), 1.35 - (count - 1 - i) * gap)
+			dna.segment_offsets[i] = Vector3(clampf(v.x, -1.5, 1.5), clampf(v.y, -1.5, 1.5), t - station).snappedf(0.0001)
+			previous = station
 	var raw_radii = d.get("segment_radii", [])
 	dna.segment_radii = raw_radii.duplicate(true) if typeof(raw_radii) == TYPE_ARRAY else []
 	dna.skin_archetype = str(d.get("skin_archetype", "scales"))
