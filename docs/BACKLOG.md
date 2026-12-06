@@ -2,8 +2,9 @@
 
 | Priority | Track | Next independently actionable work |
 | --- | --- | --- |
-| P0 | Integration | Use PR #8 as the candidate for the existing gameplay line after fresh integrated QA. Preserve the divergent godot472 branch and PR #6; audit the joystick, import/save, AI, and cleanup changes one by one rather than wholesale replacement. |
-| P0 | Simulation core | Start with deterministic bounded ticks and versioned snapshots. Add typed cross-scale events and neutral fixtures before connecting to live saves or spawning gameplay entities. |
+| P0 | Integration | [PR #8](https://github.com/scorputer/3DGame/pull/8) is merged and passed integrated QA. Preserve the divergent godot472 branch and PR #6; audit the joystick, import/save, AI, and cleanup changes one by one rather than wholesale replacement. |
+| P0 | Simulation core | Deterministic ticks, replay and versioned snapshots landed in [PR #9](https://github.com/scorputer/3DGame/pull/9). Define and test cross-scale contracts before connecting to live saves or spawning gameplay entities. |
+| P0 | Discovery route QA | Investigate the intermittent [CI timeout](https://github.com/scorputer/3DGame/actions/runs/47560838630). Record the failed transition and seed instead of waiting for the job timeout. Do not claim that the underlying cause is resolved until reproduced or verified. |
 | P0 | Release evidence | Trace artifact versions to commits, builds and platform; keep the reported 1.0.17 package unverified until available. Do not reuse ambiguous numbers. |
 | P1 | Environment module | Generate coarse cosmology, star/planet properties and chemistry suitability from discrete seeded state. Include a failed suitability case. |
 | P1 | Life module | Let biology, ecological population changes, and learned behavior respond to upstream state. Cap resource use and maintain separate regression fixtures. |

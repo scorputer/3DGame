@@ -1,5 +1,10 @@
 extends Node
 ## Exercise the actual lobby buttons, world entry, Lab, applying edited DNA, and resuming.
+const MENU := "res://scenes/main/main.tscn"
+const WORLD := "res://scenes/world/biome_world.tscn"
+const LAB := "res://scenes/creator/creature_sculpting_lab.tscn"
+const SCENE_WAIT_FRAMES := 180
+
 var checks := TestSuiteBase.new()
 
 
@@ -12,17 +17,44 @@ func _ticks(count: int) -> void:
 		await get_tree().physics_frame
 
 
+func _expect_scene(step: String, path: String) -> bool:
+	print("Discovery route: ", step)
+	var tree := get_tree()
+	for i in range(SCENE_WAIT_FRAMES):
+		var scene := tree.current_scene
+		if scene != null and scene.scene_file_path == path:
+			return true
+		await tree.process_frame
+	var scene := tree.current_scene
+	var actual := scene.scene_file_path if scene != null else "<none>"
+	checks.assert_true(false, "%s: expected %s, got %s (world seed %s)" % [
+		step, path, actual, WorldSaveManager.active_world_meta.get("seed", "<none>")
+	])
+	await _finish()
+	return false
+
+
 func run() -> void:
 	var slot := "Discovery route %d" % Time.get_ticks_usec()
 	var tree := get_tree()
 	# Keep the driver alive while switching real game scenes.
 	tree.current_scene = null
-	tree.change_scene_to_file("res://scenes/main/main.tscn")
-	await tree.scene_changed
+	tree.change_scene_to_file(MENU)
+	if not await _expect_scene("initial lobby", MENU):
+		return
 	var menu := tree.current_scene
 	menu.world_name_input.text = slot
+	# Keep the default seed reproducible, with an override for additional coverage.
+	var fixture_seed := 314159
+	var requested_seed := OS.get_environment("LUCA_DISCOVERY_TEST_SEED")
+	if requested_seed.is_valid_int():
+		fixture_seed = requested_seed.to_int()
+	print("Discovery route fixture seed: %d" % fixture_seed)
+	seed(fixture_seed)
 	menu.find_child("DiscoveryButton").pressed.emit()
-	await tree.scene_changed
+	if not await _expect_scene("start Discovery", WORLD):
+		return
+	print("Discovery route world seed: %s" % WorldSaveManager.active_world_meta.get("seed", "<none>"))
 	var world := tree.current_scene
 	checks.assert_true(WorldSaveManager.in_discovery(), "Lobby selects Discovery")
 	var rig: CreatureRig = world.get_node("Players/1")
@@ -30,6 +62,7 @@ func run() -> void:
 	var depth: float = world.get_node("DevonianTidalShore").basin.height_at(-17.0, 12.0)
 	rig.swim_height = 2.3
 	rig.global_position = Vector3(-17, depth + rig.swim_height, 12)
+	print("Discovery route: open-water swim")
 	Input.action_press("move_forward")
 	await _ticks(16 * 60)
 	Input.action_release("move_forward")
@@ -59,7 +92,8 @@ func run() -> void:
 	await _ticks(108)
 	checks.assert_true(world.lab_button.text == "Evolution Lab" and not world._visit.is_empty(), "Completed courtship opens one saved evolution visit")
 	world.lab_button.pressed.emit()
-	await tree.scene_changed
+	if not await _expect_scene("open Evolution Lab", LAB):
+		return
 	var lab := tree.current_scene
 	var draft := lab.working_dna as CreatureDNA
 	var hatch := lab.find_child("SpawnWorldBtn") as Button
@@ -70,18 +104,21 @@ func run() -> void:
 	lab._on_spawn_world_pressed()
 	checks.assert_true(tree.current_scene == lab and WorldSaveManager.load_player_state("peer_1").ep == balance, "Rejected commit preserves balance and parent")
 	lab._on_back_menu_pressed()
-	await tree.scene_changed
+	if not await _expect_scene("abandon draft", WORLD):
+		return
 	world = tree.current_scene
 	checks.assert_true(world.lab_button.text == "Evolution Lab" and world.get_node("Players/1").active_dna.genome_hash == parent_hash, "Abandoning a draft preserves this visit and the parent")
 	world.lab_button.pressed.emit()
-	await tree.scene_changed
+	if not await _expect_scene("reopen Evolution Lab", LAB):
+		return
 	lab = tree.current_scene
 	lab.palette.buttons["Movement"].pressed.emit()
 	checks.assert_true(lab.palette.buttons.has("paddle_fin"), "Earned fin shown after in-world Lab button")
 	lab.palette.buttons["paddle_fin"].pressed.emit()
 	lab.place_surface("paddle_fin", lab.rig.surface_point(0.6, 0.35))
 	lab._on_spawn_world_pressed()
-	await tree.scene_changed
+	if not await _expect_scene("apply DNA and hatch", WORLD):
+		return
 	world = tree.current_scene
 	rig = world.get_node("Players/1")
 	checks.assert_eq(rig.active_dna.parts.size(), 7, "Applied fins spawn in world")
@@ -89,25 +126,35 @@ func run() -> void:
 	checks.assert_true(rig.evolution_points == balance - 36 and world._visit.is_empty(), "Mirrored paddles charge exactly 36 EP and consume the visit")
 	checks.assert_true(rig.active_dna.parent_hashes == PackedStringArray([parent_hash, mate_hash]), "Offspring carry both actual parental hashes")
 	world.get_node("CanvasLayer/HudPanel/LobbyButton").pressed.emit()
-	await tree.scene_changed
+	if not await _expect_scene("return to lobby", MENU):
+		return
 	menu = tree.current_scene
 	menu.world_name_input.text = slot
 	menu.find_child("DiscoveryButton").pressed.emit()
-	await tree.scene_changed
+	if not await _expect_scene("resume Discovery", WORLD):
+		return
 	world = tree.current_scene
 	rig = world.get_node("Players/1")
 	checks.assert_true(WorldSaveManager.part_available("paddle_fin", rig.active_dna) and rig.active_dna.parts.size() == 7, "Resume restores anatomy and discovery")
 	checks.assert_true(world.lab_button.text == "Find mate" and rig.evolution_points == balance - 36, "Reload cannot spend the same visit twice")
 	world.get_node("CanvasLayer/HudPanel/LobbyButton").pressed.emit()
-	await tree.scene_changed
+	if not await _expect_scene("return to lobby for Free Play", MENU):
+		return
 	tree.current_scene.find_child("SculptLabButton").pressed.emit()
-	await tree.scene_changed
+	if not await _expect_scene("open Free Play Lab", LAB):
+		return
 	lab = tree.current_scene
 	lab.palette.buttons["Movement"].pressed.emit()
 	checks.assert_true(not WorldSaveManager.in_discovery() and lab.palette.buttons.has("paddle_fin"), "Regular lobby Lab opens Free Play")
+	await _finish()
+
+
+func _finish() -> void:
+	var tree := get_tree()
 	for err in checks.failures:
 		printerr(err)
 	print("=== DISCOVERY ROUTE: %d passed, %d failed ===" % [checks.passed, checks.failed])
-	tree.current_scene.queue_free()
+	if tree.current_scene != null:
+		tree.current_scene.queue_free()
 	await TestSuiteBase.drain_audio(tree)
 	tree.quit(int(checks.failed > 0))
