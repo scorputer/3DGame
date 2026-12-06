@@ -21,3 +21,10 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 
 - **Verified:** [PR #9](https://github.com/scorputer/3DGame/pull/9) passed [full Godot QA #36](https://github.com/scorputer/3DGame/actions/runs/47558345299) on the exact test merge `4823664` (`3f820f6` into `4476b45`). The multiscale gate reported 15 passed, 0 failed, and the regression, replay and evidence steps succeeded. Merged to `main` as [`0281054`](https://github.com/scorputer/3DGame/commit/0281054f9d099c878d0e087f35a1086bb685fa12).
 - **Next:** advance environment and living-systems modules independently under the scaffold. No new playable mode or physical-phone verification is claimed.
+
+## 2026-12-06 — Discovery route QA
+
+- **Verified:** the scaffold merge passed [post-merge QA #37](https://github.com/scorputer/3DGame/actions/runs/47560819996). [Run #38](https://github.com/scorputer/3DGame/actions/runs/47560838630) on a journal-only commit hit the 240-second timeout in the Discovery route; the artifact had no transition or seed details. The multiscale, simulated touch, editor gesture and replay checks still passed.
+- **Change:** the Discovery route test logs its reproducible fixture and world seeds, uses a bounded wait for each expected scene, and reports the failed step instead of silently waiting for a transition that did not occur. The default fixture can be overridden with `LUCA_DISCOVERY_TEST_SEED` for exploratory runs. No gameplay scripts changed.
+- **Unverified:** the underlying cause of run #38 is unknown. A successful retry does not explain the timed-out run; no physical-device verification or playable release is implied.
+- **Local QA:** the default fixture and exploratory fixtures 123, 456, 789 and 42 each passed all 15 assertions. Fixture 42 required a longer local budget; progress tracing showed the swim still advancing. A separate negative check suppressed the lobby action and exited with status 1 and the named failed transition.
