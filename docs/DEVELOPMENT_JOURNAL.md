@@ -28,3 +28,12 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 - **Change:** the Discovery route test logs its reproducible fixture and world seeds, uses a bounded wait for each expected scene, and reports the failed step instead of silently waiting for a transition that did not occur. The default fixture can be overridden with `LUCA_DISCOVERY_TEST_SEED` for exploratory runs. No gameplay scripts changed.
 - **Unverified:** the underlying cause of run #38 is unknown. A successful retry does not explain the timed-out run; no physical-device verification or playable release is implied.
 - **Local QA:** the default fixture and exploratory fixtures 123, 456, 789 and 42 each passed all 15 assertions. Fixture 42 required a longer local budget; progress tracing showed the swim still advancing. A separate negative check suppressed the lobby action and exited with status 1 and the named failed transition.
+
+- **Verified in GitHub:** [run #38](https://github.com/scorputer/3DGame/actions/runs/47560838630) passed on retry; [run #39](https://github.com/scorputer/3DGame/actions/runs/47616756535) passed for the exact PR #10 merge candidate, including all 15 Discovery assertions. [PR #10](https://github.com/scorputer/3DGame/pull/10) is merged. The original cause remains unknown.
+
+## 2026-12-06 — Environment and living-systems candidate
+
+- **Verified locally with Godot 4.7.2:** 14 environment, 17 living-systems, and 27 integrated checks passed. One seed advances from cosmology through all ten scales; another forms stars and planets but never reaches chemistry suitability or biology. The same trait score reverses across wet/dry playtest fixtures. This is a habitat check, not a full predator or population model.
+- The two modules only read the prior tick. Snapshot schema v2 rejects v1 simulation fixtures rather than changing their replay silently. The game uses neither schema for live saves; existing gameplay and controls are untouched.
+- **Unverified:** integrated GitHub QA for this candidate, a physical-phone playtest, and a player-facing simulation build. Societies, civilizations, and exploration still use placeholder rules.
+- **Next:** turn those three signals into state-driven gates, then put the resulting history in a lightweight, optional timeline. The cinematic research is tracked in [The Echo brief](https://github.com/scorputer/3DGame/issues/11) separately.

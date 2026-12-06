@@ -9,6 +9,8 @@ func _initialize() -> void:
 	var second := Simulation.new(42)
 	var other := Simulation.new(-1)
 	var blocked := Simulation.new(42, "chemistry")
+	var barren := Simulation.new(0)
+	var first_signal_ticks: Dictionary = {"cosmology": 1}
 	_expect(first.snapshot()["signals"].size() == 10, "ten scale signals exist")
 	first.step()
 	second.step()
@@ -19,16 +21,34 @@ func _initialize() -> void:
 	_expect(signals["stellar_systems"] == 0, "downstream waits for a prior tick")
 	_expect(signals != other.snapshot()["signals"], "seed affects the trajectory")
 	var checkpoint := first.snapshot()
+	var old_schema := checkpoint.duplicate(true)
+	old_schema["schema_version"] = 1
+	_expect(not Simulation.new().restore(old_schema), "v1 transition rules are not restored as v2")
 	var resumed := Simulation.new()
 	_expect(resumed.restore(checkpoint), "versioned snapshot restores")
 	checkpoint["signals"]["cosmology"] = -42
 	_expect(not resumed.restore(checkpoint), "invalid signal rejected")
 	_expect(first.snapshot() == resumed.snapshot(), "rejection leaves state unchanged")
-	for i in range(11):
+	for i in range(255):
 		first.step()
 		second.step()
 		resumed.step()
 		blocked.step()
+		barren.step()
+		var snapshot := first.snapshot()
+		for scale in Simulation.SCALES:
+			if not first_signal_ticks.has(scale) and int(snapshot["signals"][scale]) > 0:
+				first_signal_ticks[scale] = snapshot["tick"]
+	for index in range(1, Simulation.SCALES.size()):
+		var before: String = Simulation.SCALES[index - 1]
+		var after: String = Simulation.SCALES[index]
+		_expect(first_signal_ticks.get(after, -1) > first_signal_ticks.get(before, -1),
+			after + " follows prior-tick " + before)
+	var barren_signals: Dictionary = barren.snapshot()["signals"]
+	_expect(barren_signals["planets"] > 0 and barren_signals["chemistry"] == 0,
+		"some seeded worlds have planets but no suitable chemistry")
+	_expect(barren_signals["biology"] == 0 and barren_signals["cosmic_exploration"] == 0,
+		"natural suitability failure propagates across modules")
 	_expect(first.snapshot() == second.snapshot(), "same seed and ticks are deterministic")
 	_expect(first.snapshot() == resumed.snapshot(), "restore continues the same trajectory")
 	_expect(int(first.snapshot()["signals"]["cosmic_exploration"]) > 0, "signal crosses all ten interfaces")
