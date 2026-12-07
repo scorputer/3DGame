@@ -93,6 +93,18 @@ def main():
         "living-systems", [GODOT, "--headless", "--script", "tests/test_living_systems_module.gd"],
         output, env, r"=== LIVING SYSTEMS MODULE: [1-9]\d* passed, 0 failed ===",
     )
+    society = run(
+        "society-exploration", [GODOT, "--headless", "--script", "tests/test_society_exploration_module.gd"],
+        output, env, r"=== SOCIETY AND EXPLORATION: [1-9]\d* passed, 0 failed ===",
+    )
+    timeline = run(
+        "multiscale-timeline", [GODOT, "--headless", "--script", "tests/test_multiscale_timeline.gd"],
+        output, env, r"=== MULTISCALE TIMELINE: [1-9]\d* passed, 0 failed ===",
+    )
+    timeline_lobby = run(
+        "timeline-lobby", [GODOT, "--headless", "--script", "tests/test_timeline_lobby.gd"],
+        output, env, r"=== TIMELINE LOBBY: [1-9]\d* passed, 0 failed ===",
+    )
     # Launch through project.godot so a broken player entry scene fails CI.
     startup = run(
         "startup", [GODOT, "--headless", "--quit-after", "5"], output, env,
@@ -151,7 +163,8 @@ def main():
                     f"res://tests/{scene}.tscn"],
             output, env, rf"=== {marker}: [1-9]\d* passed, 0 failed ===",
         ))
-    passed = all((units, simulation, environment, living_systems, startup, touch, motion, encounter, discovery,
+    passed = all((units, simulation, environment, living_systems, society, timeline, timeline_lobby,
+                  startup, touch, motion, encounter, discovery,
                   lobby, gestures, feeding, ocean, *extra_gates))
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),

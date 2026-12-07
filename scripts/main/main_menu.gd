@@ -75,3 +75,7 @@ func _on_join_pressed() -> void:
 		get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
 	else:
 		status_label.text = "Could not connect to %s" % ip
+
+
+func _on_multiscale_timeline_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/simulation/multiscale_timeline.tscn")

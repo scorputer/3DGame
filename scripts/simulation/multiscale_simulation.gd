@@ -4,14 +4,14 @@ extends RefCounted
 
 const EnvironmentRules = preload("res://scripts/simulation/environment_module.gd")
 const LivingSystems = preload("res://scripts/simulation/living_systems_module.gd")
-# The new transition rules change replay semantics. Do not restore v1 fixtures
+# The new transition rules change replay semantics. Do not restore older fixtures
 # and silently advance them under the wrong model. No player saves use this schema.
-const SCHEMA_VERSION := 2
+const SocietyExploration = preload("res://scripts/simulation/society_exploration_module.gd")
+const SCHEMA_VERSION := 3
 const SCALES: Array[String] = [
 	"cosmology", "stellar_systems", "planets", "chemistry", "biology",
 	"ecology", "cognition", "societies", "civilizations", "cosmic_exploration",
 ]
-const SEED_MODULUS := 1009
 const SIGNAL_MAX := 100
 
 var _seed: int
@@ -30,14 +30,7 @@ func step() -> void:
 	var previous := _signals
 	var next := EnvironmentRules.advance(_seed, previous, _blocked_scale)
 	next.merge(LivingSystems.advance(_seed, previous, _blocked_scale))
-	# Social and exploration signals still use the original ordinal fixtures.
-	for i in range(7, SCALES.size()):
-		var scale: String = SCALES[i]
-		var current: int = previous[scale]
-		var upstream: int = int(previous[SCALES[i - 1]])
-		var base := 1 + posmod(posmod(_seed, SEED_MODULUS) + i * 17, 5)
-		var growth := 0 if upstream == 0 or scale == _blocked_scale else base + int(upstream / 20.0)
-		next[scale] = mini(SIGNAL_MAX, current + growth)
+	next.merge(SocietyExploration.advance(_seed, previous, _blocked_scale))
 	_signals = next
 	_tick += 1
 

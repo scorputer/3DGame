@@ -35,5 +35,18 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 
 - **Verified locally with Godot 4.7.2:** 14 environment, 17 living-systems, and 27 integrated checks passed. One seed advances from cosmology through all ten scales; another forms stars and planets but never reaches chemistry suitability or biology. The same trait score reverses across wet/dry playtest fixtures. This is a habitat check, not a full predator or population model.
 - The two modules only read the prior tick. Snapshot schema v2 rejects v1 simulation fixtures rather than changing their replay silently. The game uses neither schema for live saves; existing gameplay and controls are untouched.
-- **Unverified:** integrated GitHub QA for this candidate, a physical-phone playtest, and a player-facing simulation build. Societies, civilizations, and exploration still use placeholder rules.
+- **Unverified:** a physical-phone playtest and a player-facing simulation build. Societies, civilizations, and exploration still use placeholder rules.
 - **Next:** turn those three signals into state-driven gates, then put the resulting history in a lightweight, optional timeline. The cinematic research is tracked in [The Echo brief](https://github.com/scorputer/3DGame/issues/11) separately.
+
+### Environment and living-systems merge and ZIP rehearsal
+
+- **Verified:** [PR #12](https://github.com/scorputer/3DGame/pull/12) passed [full QA #41](https://github.com/scorputer/3DGame/actions/runs/47676011654) on the exact test merge `cc012ac`. Main merge `085fa47` then passed [post-merge QA #42](https://github.com/scorputer/3DGame/actions/runs/47683168906).
+- **Verified internally:** a source project ZIP from `085fa47` passed archive integrity, a clean import and normal headless startup on Linux x86-64 with Godot 4.7.2, plus 15 Discovery and 27 simulation assertions from the extracted ZIP. Size: 5,091,250 bytes; SHA-256: `5113b928b51b83e425c5f1ff2762240817ca631a1f3257af8b9fadb4b46d5ada`.
+- **Unverified:** Windows/Android standalone exports, rendered launch of the rehearsal archive, and physical devices. This was not a published build.
+
+## 2026-12-07 — State-driven progression and timeline candidate
+
+- **Implemented in the candidate:** ecology and cognition permit society; additional environmental support gates civilization and exploration. The rules read the prior tick, not a date. The milestone scores are authored game rules, not scientific predictions. Snapshot v3 rejects older simulation fixtures; existing player saves are separate.
+- **Verified locally:** Godot 4.7.2 passed 22 society/exploration assertions, 28 integrated assertions, 23 narrow-viewport and timeline assertions, and six lobby-route assertions. Three scenarios give different outcomes: stalled chemistry (0), a planet-bound civilization (1), and exploration (42).
+- **Player path:** open **Explore Simulation Timeline (Preview)** from the existing lobby. Choose a seed, step or advance in batches, and return to the lobby without changing the active world or player DNA. This is an inspection prototype, not a new creature campaign.
+- **Pending:** full GitHub visual/replay QA, device testing, and a versioned shareable build. Next, explain the blockers in the timeline and package the verified preview for a playtest.
