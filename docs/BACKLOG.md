@@ -8,8 +8,8 @@
 | P0 | Release evidence | Source ZIP unpack/import/startup rehearsed on Linux. Choose a new unambiguous candidate version, automate the ZIP evidence, and verify platform claims; 1.0.17 provenance remains unverified. |
 | P1 | Environment module | Expand the first seeded environment rules with clearer inputs and range tests. Keep a naturally unsuitable fixture. |
 | P1 | Life module | Build on the first habitat fit rules with competing populations and resources. Test that different body plans can do better in open water vs sheltered reef; avoid fixed skeleton tiers. |
-| P1 | Social and space module | Candidate gates now depend on ecology, cognition and environment. Next, make the reasons for each stall inspectable; avoid a fixed progression ladder. |
-| P1 | Playable prototype | An optional scenario timeline is in review. Verify rendered navigation and prepare a green, versioned playtest package before calling it released. |
+| P1 | Social and space module | State-driven gates are merged. The next candidate explains stalls using the same requirements that drive growth. Keep progress dependent on conditions, not elapsed ticks. |
+| P1 | Playable prototype | The optional scenario timeline is merged. Verify rendered navigation and prepare a green, versioned playtest package before calling it released. |
 | P1 | QA and distribution | Pass the existing game gates plus the exact candidate's isolated/integrated checks. Publish changelog, SHA, artifact checksum, launch evidence, and device limitations. |
 
 Defer detailed culture/language, calibrated cosmology and chemistry, networked simulation, and high-fidelity procedural galaxies until the first slice is repeatable and playable.

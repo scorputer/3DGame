@@ -46,6 +46,10 @@ func _initialize() -> void:
 		var after: String = Simulation.SCALES[index]
 		_expect(first_signal_ticks.get(after, -1) > first_signal_ticks.get(before, -1),
 			after + " follows prior-tick " + before)
+	_expect(first_signal_ticks.get("societies") == 24
+		and first_signal_ticks.get("civilizations") == 31
+		and first_signal_ticks.get("cosmic_exploration") == 43,
+		"shared read-only diagnostics preserve the original seed-42 history")
 	var barren_signals: Dictionary = barren.snapshot()["signals"]
 	_expect(barren_signals["planets"] > 0 and barren_signals["chemistry"] == 0,
 		"some seeded worlds have planets but no suitable chemistry")

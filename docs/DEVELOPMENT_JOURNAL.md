@@ -50,3 +50,9 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 - **Verified locally:** Godot 4.7.2 passed 22 society/exploration assertions, 28 integrated assertions, 23 narrow-viewport and timeline assertions, and six lobby-route assertions. Three scenarios give different outcomes: stalled chemistry (0), a planet-bound civilization (1), and exploration (42).
 - **Player path:** open **Explore Simulation Timeline (Preview)** from the existing lobby. Choose a seed, step or advance in batches, and return to the lobby without changing the active world or player DNA. This is an inspection prototype, not a new creature campaign.
 - **Pending:** full GitHub visual/replay QA, device testing, and a versioned shareable build. Next, explain the blockers in the timeline and package the verified preview for a playtest.
+
+### Timeline merge and clearer stalls
+
+- **Verified:** [PR #13](https://github.com/scorputer/3DGame/pull/13) passed [full QA #43](https://github.com/scorputer/3DGame/actions/runs/47869062303) on test merge `6d3f8a0`. Main `2efe594` passed [post-merge QA #44](https://github.com/scorputer/3DGame/actions/runs/47884208843), including movement replay comparison and evidence upload.
+- **Verified locally in the next candidate:** the timeline reads the same gates used by the simulation. Seed 0 reports its chemistry requirement (18 of 28 planet suitability); seed 1 reports its exploration requirement (73 of 78). Seed 42 still first reaches exploration on tick 43. Neutral seed labels leave the ending for the player to discover.
+- **QA:** 29 integrated, 28 timeline, and six lobby pointer-route assertions passed locally. Added a separate rendered pointer-route gate and image capture to GitHub QA; awaiting its first run. No device checks or public build yet.
