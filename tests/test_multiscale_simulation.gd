@@ -10,6 +10,7 @@ func _initialize() -> void:
 	var other := Simulation.new(-1)
 	var blocked := Simulation.new(42, "chemistry")
 	var barren := Simulation.new(0)
+	var grounded := Simulation.new(1)
 	var first_signal_ticks: Dictionary = {"cosmology": 1}
 	_expect(first.snapshot()["signals"].size() == 10, "ten scale signals exist")
 	first.step()
@@ -22,8 +23,8 @@ func _initialize() -> void:
 	_expect(signals != other.snapshot()["signals"], "seed affects the trajectory")
 	var checkpoint := first.snapshot()
 	var old_schema := checkpoint.duplicate(true)
-	old_schema["schema_version"] = 1
-	_expect(not Simulation.new().restore(old_schema), "v1 transition rules are not restored as v2")
+	old_schema["schema_version"] = 2
+	_expect(not Simulation.new().restore(old_schema), "v2 transition rules are not restored as v3")
 	var resumed := Simulation.new()
 	_expect(resumed.restore(checkpoint), "versioned snapshot restores")
 	checkpoint["signals"]["cosmology"] = -42
@@ -35,6 +36,7 @@ func _initialize() -> void:
 		resumed.step()
 		blocked.step()
 		barren.step()
+		grounded.step()
 		var snapshot := first.snapshot()
 		for scale in Simulation.SCALES:
 			if not first_signal_ticks.has(scale) and int(snapshot["signals"][scale]) > 0:
@@ -49,6 +51,9 @@ func _initialize() -> void:
 		"some seeded worlds have planets but no suitable chemistry")
 	_expect(barren_signals["biology"] == 0 and barren_signals["cosmic_exploration"] == 0,
 		"natural suitability failure propagates across modules")
+	var grounded_signals: Dictionary = grounded.snapshot()["signals"]
+	_expect(grounded_signals["civilizations"] > 0 and grounded_signals["cosmic_exploration"] == 0,
+		"some civilizations remain planet-bound on their own world")
 	_expect(first.snapshot() == second.snapshot(), "same seed and ticks are deterministic")
 	_expect(first.snapshot() == resumed.snapshot(), "restore continues the same trajectory")
 	_expect(int(first.snapshot()["signals"]["cosmic_exploration"]) > 0, "signal crosses all ten interfaces")
