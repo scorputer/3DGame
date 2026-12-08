@@ -18,6 +18,11 @@ var water_stroke := 0.0
 
 const TouchNavigation := preload("res://scripts/core/touch_navigation.gd")
 var touch_navigation: TouchNavigation
+const MOUSE_STEER_SENSITIVITY := 0.006
+var mouse_steering := false
+var _mouse_heading := 0.0
+var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
+var _previous_arm_yaw := 0.0
 
 const Framing := preload("res://scripts/creature/creature_framing.gd")
 var framing := Framing.new()
@@ -809,6 +814,63 @@ func find_nearest_spine_bone(local_pos: Vector3) -> int:
 	return best_idx
 
 
+func _input(event: InputEvent) -> void:
+	if preview_mode or driven_by_agent or not is_multiplayer_authority():
+		return
+	if event is InputEventScreenTouch and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if mouse_steering and event.pressed:
+			_set_mouse_steering(false)
+		return
+	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			if not mouse_steering and _over_movement_ui(event.position):
+				return
+			_set_mouse_steering(not mouse_steering)
+			get_viewport().set_input_as_handled()
+	elif mouse_steering and event.is_action_pressed("ui_cancel"):
+		_set_mouse_steering(false)
+		get_viewport().set_input_as_handled()
+	elif mouse_steering and event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_mouse_heading = wrapf(_mouse_heading - event.screen_relative.x * MOUSE_STEER_SENSITIVITY, -PI, PI)
+		get_viewport().set_input_as_handled()
+
+
+func _set_mouse_steering(enabled: bool) -> void:
+	if mouse_steering == enabled:
+		return
+	var arm := $SpringArm3D as SpringArm3D
+	mouse_steering = enabled
+	if enabled:
+		_previous_mouse_mode = Input.mouse_mode
+		_previous_arm_yaw = arm.rotation.y
+		_mouse_heading = rotation.y
+		arm.rotation.y = _previous_arm_yaw + PI
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		GameEventBus.world_toast.emit("Mouse steering: W/S forward/reverse · A/D strafe · Esc to exit")
+	else:
+		arm.rotation.y = _previous_arm_yaw
+		Input.mouse_mode = _previous_mouse_mode
+	_frame_player()
+
+
+func _over_movement_ui(point: Vector2) -> bool:
+	for control: Control in get_tree().get_nodes_in_group("touch_ui"):
+		if control.is_visible_in_tree() and control.get_global_rect().has_point(point):
+			return true
+	return false
+
+
+func _notification(what: int) -> void:
+	if mouse_steering and what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_set_mouse_steering(false)
+
+
+func _exit_tree() -> void:
+	if mouse_steering:
+		Input.mouse_mode = _previous_mouse_mode
+		mouse_steering = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if preview_mode or driven_by_agent or not is_multiplayer_authority():
 		return
@@ -850,11 +912,19 @@ func _physics_process(delta: float) -> void:
 		Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
 	)
 	var dir := Vector3(input_vec.x, 0.0, input_vec.y).normalized()
-	if touch_navigation and touch_navigation.movement.length_squared() > 0.0:
+	var has_touch := touch_navigation and touch_navigation.movement.length_squared() > 0.0
+	var use_mouse := mouse_steering and not has_touch
+	var sprinting := Input.is_action_pressed("sprint") and atp_stamina > 5.0
+	if has_touch:
 		var stick := touch_navigation.movement
 		dir = Vector3(stick.x, 0.0, stick.y)
+	elif use_mouse:
+		var turn_rate := deg_to_rad((115.0 if sprinting else 88.0) if ocean_life else 180.0)
+		rotation.y = rotate_toward(rotation.y, _mouse_heading, delta * turn_rate)
+		var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+		var right := forward.cross(Vector3.UP)
+		dir = (right * input_vec.x - forward * input_vec.y).normalized()
 	braced = has_legs and is_on_floor() and dir.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 0.15
-	var sprinting := Input.is_action_pressed("sprint") and atp_stamina > 5.0
 	var env_mult: float = derived_stats.get("water_speed_mult", 1.0) if is_submerged else derived_stats.get("land_speed_mult", 0.7)
 	var thrust_bonus: float = float(derived_stats.get("thrust", 20.0)) * 0.08
 	var spd := (move_speed + thrust_bonus) * env_mult * (sprint_multiplier if sprinting else 1.0)
@@ -872,7 +942,8 @@ func _physics_process(delta: float) -> void:
 		# One length is the torso from snout to tail, in this creature's world scale.
 		var length := 1.85 * active_dna.spine_length_scale * body_size
 		spd *= length * lerpf(0.64, 0.90, maturity) / 12.0
-		stroke = OceanWater.stroke(self, dir * spd, delta, sprinting)
+		# Mouse mode keeps facing separate from translation, including reverse.
+		stroke = dir * spd if use_mouse else OceanWater.stroke(self, dir * spd, delta, sprinting)
 		var seed_value := int(WorldSaveManager.active_world_meta.get("seed", 0))
 		flow = OceanWater.current(global_position, seed_value) * lerpf(1.0, 0.28, maturity)
 		var bed_y := OceanWater.bed(global_position.x, global_position.z, seed_value)
@@ -897,7 +968,7 @@ func _physics_process(delta: float) -> void:
 		if absf(travel.y) < 2.0 and travel.dot(dir.normalized()) > minf(0.35, spd * 0.30) and Vector2(travel.x, travel.z).length() <= spd * 1.1:
 			powered_swim.emit(delta)
 
-	if not ocean_life and dir.length() > 0.1:
+	if not ocean_life and not use_mouse and dir.length() > 0.1:
 		var target_yaw := atan2(dir.x, dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, 8.0 * delta)
 

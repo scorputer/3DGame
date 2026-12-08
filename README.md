@@ -22,7 +22,12 @@ original habitat. The Lab preview also uses the selected starting habitat.
 Choose **Devonian Shore** for the amphibious terrain.
 
 The hatchling starts in a current that leads through a small feeding patch.
-WASD or a one-finger drag steers. Hold **R** or **V**, or the on-screen arrows,
+WASD or a one-finger drag steers. On desktop, **right-click in the world**
+to enter mouse steering with a rear camera. Move the mouse to turn, use
+**W/S** to move forward/backward and **A/D** to strafe. Keys combine, so
+**W+D** swims diagonally. **Esc** or another right-click restores the regular
+camera and keyboard controls. Mouse wheel zoom still works in either mode.
+Hold **R** or **V**, or the on-screen arrows,
 to rise or descend. Collecting food increases physical size, swimming speed and
 resistance to drift. **Save World** stores growth and depth along with position
 and DNA. Swim away from the opening to find more seafloor, food and foragers.
