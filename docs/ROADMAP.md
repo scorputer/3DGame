@@ -6,7 +6,7 @@
 | --- | --- |
 | Dec 5–8 | [PR #8](https://github.com/scorputer/3DGame/pull/8) and the [seeded simulation scaffold](https://github.com/scorputer/3DGame/pull/9) are merged. Remaining: audit unique changes on the divergent godot472 branch. |
 | Dec 9–15 | [Environment and living-systems rules](https://github.com/scorputer/3DGame/pull/12) landed early with full QA. Next, deepen the ecology and habitat rules. |
-| Dec 16–22 | Candidate in review: state-driven societies, civilizations, exploration, and an opt-in timeline. Verify readable navigation, distinct outcomes, and a playable package. |
+| Dec 16–22 | Landed early: societies, civilizations, exploration, and an opt-in timeline that explains distinct outcomes. A versioned Godot source playtest passed clean import and startup; next verify native Windows packaging. |
 | Dec 23–27 | Exercise deterministic replay, persistence, mobile smoke tests, bounded performance, and unchanged existing gameplay. |
 | Dec 28–31 | Fix blockers and publish a versioned playable candidate with a changelog, commit, platform, and fresh QA evidence. |
 

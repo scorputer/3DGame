@@ -61,3 +61,9 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 
 - **Merged and verified:** [PR #15](https://github.com/scorputer/3DGame/pull/15) passed [candidate QA #46](https://github.com/scorputer/3DGame/actions/runs/47961694459). Main `c18e999` passed [post-merge QA #47](https://github.com/scorputer/3DGame/actions/runs/47974029947), including 15 desktop checks, simulated touch, Discovery, and movement replays.
 - Right-click in the world to steer with the mouse. W/S move forward and backward, and A/D strafe; keys combine. Escape, a second right-click, or focus loss releases the mouse. Physical Windows and phone playtests and a new downloadable build are pending.
+
+### Timeline explanations and first combined playtest ZIP
+
+- **Verified:** [combined QA #48](https://github.com/scorputer/3DGame/actions/runs/48000093359) passed on test merge `d14a098`: 15 desktop movement checks, 7 rendered lobby checks with the timeline screenshot gate, simulated mobile touch, 15 Discovery route checks, and movement replays. [PR #14](https://github.com/scorputer/3DGame/pull/14) merged as `6bd4484`, with the identical Git tree `06b6d6718439b6b88b5501eb62b59a2070bf1f2c`.
+- **Playtest source package:** `LUCA-2026.12.08-preview.1-6bd4484-Godot-source.zip` (5,104,367 bytes; SHA-256 `e6377a12cc35f7e8659088b6796295e57e3711ac50265d88d9caf6a7c029c061`). Tested archive integrity, clean Godot 4.7.2 import and headless normal startup, and reran 15 desktop, 6 lobby, and 28 timeline checks from the extracted ZIP. The package label is `2026.12.08-preview.1`; the in-game version string has not changed.
+- **Limits and next:** source package requires Godot 4.7.2. Native Windows launch and mouse feel, physical-phone controls, and standalone Windows/Android exports are unverified. Next, establish a native Windows export and launch smoke test without changing the simulation or gameplay scope.
