@@ -140,4 +140,4 @@ grow_vertical = 0
 
 [node name="ToastLabel" type="Label" parent="CanvasLayer/DiegeticHUD/BottomBar"]
 layout_mode = 2
-text = "WASD: Move | Space: Sprint | C: Social Call | F: Bio-Flash"
+text = "Right-click: Mouse steering | WASD: Move | Space: Sprint | C: Call | F: Flash"
