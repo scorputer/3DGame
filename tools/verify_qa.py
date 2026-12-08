@@ -115,6 +115,11 @@ def main():
          "res://tests/mobile_touch.tscn"],
         output, env, r"=== MOBILE TOUCH SUMMARY: 0 failed ===",
     )
+    desktop_movement = run(
+        "desktop-movement",
+        [GODOT, "--headless", "--fixed-fps", "60", "res://tests/desktop_movement.tscn"],
+        output, env, r"=== DESKTOP MOVEMENT: [1-9]\d* passed, 0 failed ===",
+    )
     motion = run(
         "creature-motion",
         [GODOT, "--headless", "--fixed-fps", "60",
@@ -164,7 +169,7 @@ def main():
             output, env, rf"=== {marker}: [1-9]\d* passed, 0 failed ===",
         ))
     passed = all((units, simulation, environment, living_systems, society, timeline, timeline_lobby,
-                  startup, touch, motion, encounter, discovery,
+                  startup, touch, desktop_movement, motion, encounter, discovery,
                   lobby, gestures, feeding, ocean, *extra_gates))
     rendered_timeline = run(
         "rendered-timeline", [GODOT, "--rendering-method", "gl_compatibility",
