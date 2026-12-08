@@ -8,6 +8,7 @@ const LivingSystems = preload("res://scripts/simulation/living_systems_module.gd
 # and silently advance them under the wrong model. No player saves use this schema.
 const SocietyExploration = preload("res://scripts/simulation/society_exploration_module.gd")
 const SCHEMA_VERSION := 3
+const Requirements = preload("res://scripts/simulation/milestone_requirements.gd")
 const SCALES: Array[String] = [
 	"cosmology", "stellar_systems", "planets", "chemistry", "biology",
 	"ecology", "cognition", "societies", "civilizations", "cosmic_exploration",
@@ -33,6 +34,20 @@ func step() -> void:
 	next.merge(SocietyExploration.advance(_seed, previous, _blocked_scale))
 	_signals = next
 	_tick += 1
+
+## Read-only view of the first milestone not yet reached, using the growth rules.
+func next_milestone() -> Dictionary:
+	for scale in SCALES:
+		if int(_signals[scale]) > 0:
+			continue
+		var unmet := Requirements.unmet(scale, _signals)
+		for entry in unmet:
+			if entry["scale"] == "planets":
+				var capacity := EnvironmentRules.planet_capacity(_seed)
+				if capacity < int(entry["needed"]):
+					entry["seed_limit"] = capacity
+		return {"scale": scale, "unmet": unmet, "forced_block": scale == _blocked_scale}
+	return {}
 
 func snapshot() -> Dictionary:
 	return {

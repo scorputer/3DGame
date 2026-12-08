@@ -171,6 +171,12 @@ def main():
     passed = all((units, simulation, environment, living_systems, society, timeline, timeline_lobby,
                   startup, touch, desktop_movement, motion, encounter, discovery,
                   lobby, gestures, feeding, ocean, *extra_gates))
+    rendered_timeline = run(
+        "rendered-timeline", [GODOT, "--rendering-method", "gl_compatibility",
+                              "--audio-driver", "Dummy", "--script", "tests/test_timeline_lobby.gd"],
+        output, env, r"=== TIMELINE LOBBY: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = passed and rendered_timeline and (output / "timeline-preview.png").is_file()
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),

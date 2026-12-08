@@ -4,13 +4,14 @@ extends Control
 const Simulation = preload("res://scripts/simulation/multiscale_simulation.gd")
 const LOBBY_SCENE := "res://scenes/main/main.tscn"
 const RUN_TICKS := 24
-const SCENARIOS := {42: "42 · Exploration possible", 1: "1 · Planet-bound civilization", 0: "0 · No suitable chemistry"}
+const SCENARIOS := [42, 1, 0]
 
 var _simulation: Simulation
 var _seen: Dictionary = {}
 var _activations: Array[Dictionary] = []
 var _seeds: OptionButton
 var _status: Label
+var _next_status: Label
 var _history: VBoxContainer
 var _scroll: ScrollContainer
 
@@ -54,8 +55,8 @@ func _build_view() -> void:
 	_seeds.name = "ScenarioPicker"
 	_seeds.custom_minimum_size.y = 48
 	_seeds.add_theme_font_size_override("font_size", 17)
-	for seed in SCENARIOS.keys():
-		_seeds.add_item(SCENARIOS[seed], seed)
+	for seed in SCENARIOS:
+		_seeds.add_item("Seed %d" % seed, seed)
 	_seeds.select(0)
 	column.add_child(_seeds)
 	_seeds.item_selected.connect(func(_index: int): _reset())
@@ -72,6 +73,9 @@ func _build_view() -> void:
 	_status = _label("", 17, Color("a0decf"))
 	_status.name = "TimelineStatus"
 	column.add_child(_status)
+	_next_status = _label("", 16, Color("b7c5d6"))
+	_next_status.name = "NextMilestone"
+	column.add_child(_next_status)
 	column.add_child(HSeparator.new())
 	column.add_child(_label("First appearances", 20))
 	column.add_child(_label("Ticks are model steps, not years. Some seeds may never reach a scale.", 15, Color("b7c5d6")))
@@ -119,6 +123,7 @@ func _refresh() -> void:
 	var snapshot := current_snapshot()
 	var signals: Dictionary = snapshot["signals"]
 	_status.text = "Tick %d  ·  %d of %d scales reached" % [snapshot["tick"], _activations.size(), signals.size()]
+	_next_status.text = _milestone_text(_simulation.next_milestone())
 	for child in _history.get_children():
 		_history.remove_child(child)
 		child.queue_free()
@@ -128,6 +133,24 @@ func _refresh() -> void:
 	for entry in _activations:
 		var caption := "Tick %d  ·  %s" % [entry["tick"], str(entry["scale"]).capitalize()]
 		_history.add_child(_label(caption, 17))
+
+func _milestone_text(milestone: Dictionary) -> String:
+	if milestone.is_empty():
+		return "All ten scales reached."
+	var stage := str(milestone["scale"]).capitalize()
+	if milestone["forced_block"]:
+		return "%s: disabled in this run." % stage
+	var unmet: Array = milestone["unmet"]
+	if unmet.is_empty():
+		return "Next: %s. Ready to begin on the next step." % stage
+	var details := PackedStringArray()
+	for entry in unmet:
+		var name_of_score := "Planet suitability" if entry["scale"] == "planets" else str(entry["scale"]).capitalize()
+		var item := "%s %d / %d needed" % [name_of_score, entry["current"], entry["needed"]]
+		if entry.has("seed_limit"):
+			item += " (this world's maximum: %d)" % entry["seed_limit"]
+		details.append(item)
+	return "Waiting for %s: %s." % [stage, "; ".join(details)]
 
 func _back_to_lobby() -> void:
 	var result := get_tree().change_scene_to_file(LOBBY_SCENE)

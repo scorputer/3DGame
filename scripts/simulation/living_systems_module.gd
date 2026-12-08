@@ -2,6 +2,7 @@ extends RefCounted
 ## Toy ordinal rules for independently testable living-system interfaces.
 ## Not a chemical, genetic, or fitness prediction. Read only the prior snapshot.
 
+const Requirements = preload("res://scripts/simulation/milestone_requirements.gd")
 const SIGNAL_MAX := 100
 const SEED_RANGE := 1009
 const WET_SPECIALIST := "wet_specialist"
@@ -25,9 +26,12 @@ static func advance(world_seed: int, previous: Dictionary, blocked_scale: String
 	var learning := 1 + floori(ecology / 18.0) + seed_part % 3
 
 	return {
-		"biology": _next(biology, chemistry, viability, blocked_scale == "biology"),
-		"ecology": _next(ecology, biology, opportunity, blocked_scale == "ecology"),
-		"cognition": _next(cognition, ecology, learning, blocked_scale == "cognition"),
+		"biology": _next(biology, viability,
+				Requirements.is_ready("biology", previous) and blocked_scale != "biology"),
+		"ecology": _next(ecology, opportunity,
+				Requirements.is_ready("ecology", previous) and blocked_scale != "ecology"),
+		"cognition": _next(cognition, learning,
+				Requirements.is_ready("cognition", previous) and blocked_scale != "cognition"),
 	}
 
 ## Comparing both strategies in two habitats demonstrates that there is no
@@ -46,5 +50,5 @@ static func _habitat_wetness(seed_part: int, planets: int, chemistry: int) -> in
 static func _signal(previous: Dictionary, key: String) -> int:
 	return clampi(int(previous.get(key, 0)), 0, SIGNAL_MAX)
 
-static func _next(current: int, upstream: int, delta: int, blocked: bool) -> int:
-	return current if blocked or upstream == 0 else mini(SIGNAL_MAX, current + delta)
+static func _next(current: int, delta: int, ready: bool) -> int:
+	return mini(SIGNAL_MAX, current + delta) if ready else current

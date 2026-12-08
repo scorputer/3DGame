@@ -21,8 +21,9 @@ func _run() -> void:
 	var reset := timeline.find_child("ResetButton", true, false) as Button
 	var back := timeline.find_child("LobbyButton", true, false) as Button
 	var scroll := timeline.find_child("TimelineScroll", true, false) as ScrollContainer
+	var next := timeline.find_child("NextMilestone", true, false) as Label
 	_expect(picker != null and step != null and run != null and reset != null
-		and back != null and scroll != null, "viewer supplies scenario, touch targets and lobby exit")
+		and back != null and scroll != null and next != null, "viewer supplies scenario, touch targets and lobby exit")
 	if _failures:
 		_finish()
 		return
@@ -34,6 +35,8 @@ func _run() -> void:
 	_expect(timeline.current_snapshot()["seed"] == 42, "default seed allows exploration")
 	_expect(timeline.current_snapshot()["tick"] == 0 and timeline.first_activations().is_empty(),
 		"viewer does not auto-tick")
+	_expect(next.text.contains("Cosmology") and next.text.contains("Ready"), "initial hint explains the first step")
+	_expect(picker.get_item_text(0) == "Seed 42", "seed labels do not reveal the outcomes")
 	step.pressed.emit()
 	_expect(timeline.current_snapshot()["tick"] == 1
 		and timeline.first_activations() == [{"tick": 1, "scale": "cosmology"}], "Step records just the first activation")
@@ -54,6 +57,7 @@ func _run() -> void:
 		"same seed and controls replay identically")
 	run.pressed.emit()
 	_expect(timeline.first_activations().size() == 10, "favorable history displays all ten scales")
+	_expect(next.text == "All ten scales reached.", "completion clears the next gate")
 	_select(picker, 0)
 	_expect(timeline.current_snapshot()["tick"] == 0 and timeline.current_snapshot()["seed"] == 0
 		and timeline.first_activations().is_empty(), "seed change starts a fresh world")
@@ -62,12 +66,16 @@ func _run() -> void:
 	var barren: Dictionary = timeline.current_snapshot()["signals"]
 	_expect(int(barren["planets"]) > 0 and barren["chemistry"] == 0 and barren["biology"] == 0,
 		"barren scenario reaches planets but not chemistry")
+	_expect(next.text.contains("Chemistry") and next.text.contains("18 / 28") and next.text.contains("maximum: 18"),
+		"seed-zero status names the chemistry gate and world ceiling")
 	_select(picker, 1)
 	for _i in range(3):
 		run.pressed.emit()
 	var grounded: Dictionary = timeline.current_snapshot()["signals"]
 	_expect(int(grounded["civilizations"]) > 0 and grounded["cosmic_exploration"] == 0,
 		"grounded scenario reaches civilizations but not exploration")
+	_expect(next.text.contains("Cosmic Exploration") and next.text.contains("73 / 78") and next.text.contains("maximum: 73"),
+		"seed-one status names the exploration gate and world ceiling")
 	_finish()
 
 func _select(picker: OptionButton, seed: int) -> void:
