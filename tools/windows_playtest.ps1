@@ -1,0 +1,174 @@
+# Build and test only in a disposable Windows Actions runner.
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true') {
+    throw 'Run this script on the repository Windows Actions runner.'
+}
+if (-not [Environment]::Is64BitOperatingSystem -or
+    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [Runtime.InteropServices.Architecture]::X64) {
+    throw 'This playtest workflow requires Windows x64.'
+}
+
+$releaseRoot = 'https://github.com/godotengine/godot/releases/download/4.7.2-stable'
+# Digests from the official release asset API, not from the downloaded archives.
+$editorSha = '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953'
+$templateSha = 'f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011'
+$evidence = Join-Path $env:RUNNER_TEMP 'luca-win-evidence'
+$work = Join-Path $env:RUNNER_TEMP ("luca-win-" + [Guid]::NewGuid().ToString('N'))
+$source = Join-Path $work 'source'
+$editorPath = Join-Path $work 'editor'
+$stage = Join-Path $work 'LUCA Windows x64'
+$unpack = Join-Path $work 'unpacked'
+$exportAppData = Join-Path $work 'export-appdata'
+$templateInstall = Join-Path $exportAppData 'Godot/export_templates/4.7.2.stable'
+New-Item -ItemType Directory -Path $work,$evidence,$stage,$templateInstall | Out-Null
+$env:APPDATA = $exportAppData
+$env:LOCALAPPDATA = Join-Path $work 'export-local'
+New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+
+function Get-VerifiedArtifact([string]$Name, [string]$Expected) {
+    $dest = Join-Path $work $Name
+    & curl.exe --fail --location --retry 2 --retry-max-time 540 --connect-timeout 25 --max-time 480 --output $dest "$releaseRoot/$Name"
+    if ($LASTEXITCODE -ne 0) { throw "Download failed: $Name ($LASTEXITCODE)" }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLowerInvariant()
+    if ($actual -cne $Expected) { throw "Official Godot artifact hash mismatch: $Name" }
+    Add-Content -LiteralPath (Join-Path $evidence 'godot-downloads.sha256') -Value "$actual  $Name"
+    return $dest
+}
+
+function Invoke-Godot([string]$Executable, [string]$Folder, [string[]]$CommandArgs,
+                      [int]$TimeoutSeconds, [string]$Label) {
+    $options = [Diagnostics.ProcessStartInfo]::new()
+    $options.FileName = $Executable
+    $options.WorkingDirectory = $Folder
+    $options.UseShellExecute = $false
+    $options.RedirectStandardOutput = $true
+    $options.RedirectStandardError = $true
+    $options.CreateNoWindow = $true
+    foreach ($argument in $CommandArgs) { $options.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::Start($options)
+    if ($null -eq $process) { throw "$Label failed to start" }
+    try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            $process.Kill($true)
+            [void]$process.WaitForExit(10000)
+            throw "$Label timed out after $TimeoutSeconds seconds"
+        }
+        $stdout.GetAwaiter().GetResult() | Set-Content -LiteralPath (Join-Path $evidence "$Label.stdout.log")
+        $stderr.GetAwaiter().GetResult() | Set-Content -LiteralPath (Join-Path $evidence "$Label.stderr.log")
+        if ($process.ExitCode -ne 0) { throw "$Label returned $($process.ExitCode)" }
+    } finally {
+        $process.Dispose()
+    }
+}
+
+function Read-EngineLog([string]$Label) {
+    $path = Join-Path $evidence "$Label.engine.log"
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing engine log for $Label" }
+    $engine = Get-Content -Raw -LiteralPath $path
+    if ([string]::IsNullOrWhiteSpace($engine)) { throw "Empty engine log for $Label" }
+    foreach ($suffix in @('engine','stdout','stderr')) {
+        $stream = Join-Path $evidence "$Label.$suffix.log"
+        if (Select-String -LiteralPath $stream -Pattern '^\s*(SCRIPT ERROR:|ERROR:|FATAL:)' -Quiet) {
+            throw "Engine error in $Label.$suffix.log; inspect Windows evidence"
+        }
+    }
+    return $engine
+}
+
+$sha = (& git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify the checked-out commit' }
+$short = $sha.Substring(0, 12)
+$name = "LUCA-windows-x64-playtest-$short"
+Set-Content -LiteralPath (Join-Path $evidence 'source-commit.txt') -Value $sha
+
+$sourceArchive = Join-Path $work 'source.zip'
+& git archive --format=zip "--output=$sourceArchive" HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Could not create clean source export workspace' }
+[IO.Compression.ZipFile]::ExtractToDirectory($sourceArchive, $source)
+# This repository historically tracked Linux-generated editor caches. Reimport
+# from source on Windows; the checkout itself is never changed by this script.
+$staleCache = Join-Path $source '.godot'
+if (Test-Path -LiteralPath $staleCache) {
+    Remove-Item -LiteralPath $staleCache -Force -Recurse
+}
+
+$editorZip = Get-VerifiedArtifact 'Godot_v4.7.2-stable_win64.exe.zip' $editorSha
+$templateZip = Get-VerifiedArtifact 'Godot_v4.7.2-stable_export_templates.tpz' $templateSha
+[IO.Compression.ZipFile]::ExtractToDirectory($editorZip, $editorPath)
+$editors = @(Get-ChildItem -LiteralPath $editorPath -Recurse -File -Filter 'Godot_v4.7.2-stable_win64_console.exe')
+if ($editors.Count -ne 1) { throw 'Expected exactly one official Godot Windows console editor' }
+$editor = $editors[0].FullName
+$tpz = [IO.Compression.ZipFile]::OpenRead($templateZip)
+try {
+    # Only the required x64 release binary, never the whole multi-platform TPZ.
+    $entry = $tpz.GetEntry('templates/windows_release_x86_64.exe')
+    if ($null -eq $entry) { throw 'Expected Windows x64 release template missing' }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $templateInstall 'windows_release_x86_64.exe'))
+} finally {
+    $tpz.Dispose()
+}
+
+$importLog = Join-Path $evidence 'import.engine.log'
+Invoke-Godot $editor $source @('--headless','--verbose','--path',$source,'--log-file',$importLog,'--import') 240 'import'
+[void](Read-EngineLog 'import')
+$exportLog = Join-Path $evidence 'export.engine.log'
+$target = Join-Path $stage 'LUCA.exe'
+Invoke-Godot $editor $source @('--headless','--verbose','--path',$source,'--log-file',$exportLog,
+    '--export-release','Windows x86_64 Playtest',$target) 240 'export'
+[void](Read-EngineLog 'export')
+foreach ($required in @('LUCA.exe','LUCA.pck')) {
+    $path = Join-Path $stage $required
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -le 0) {
+        throw "Missing export: $required"
+    }
+}
+
+@"
+LUCA: Genesis to Cosmos - Windows x64 playtest
+Source commit: $sha
+Build type: unsigned test build; not a GitHub Release.
+
+Extract this whole folder before running. Keep LUCA.pck beside LUCA.exe.
+Open LUCA.exe; no Godot editor is required.
+To try the new world steering, right-click in the world. W/S move forward/back,
+A/D strafe, and diagonals work. Press Esc or right-click again to switch back.
+
+CI checks headless startup only. Rendered graphics, audio, controls, and Windows
+device interactions still need a hands-on playtest. Do not override your
+organization's security warnings for this unsigned build.
+"@ | Set-Content -LiteralPath (Join-Path $stage 'PLAYTEST.txt')
+
+$archive = Join-Path $work "$name.zip"
+Compress-Archive -LiteralPath $stage -DestinationPath $archive -CompressionLevel Optimal
+[IO.Compression.ZipFile]::ExtractToDirectory($archive, $unpack)
+$smokeDir = Join-Path $unpack 'LUCA Windows x64'
+if (Test-Path -LiteralPath (Join-Path $smokeDir 'project.godot')) { throw 'Packaged bundle looks like a source project' }
+
+# An entirely separate profile for the packaged game, with no real saves or
+# settings and no checkout on its resource path.
+$env:APPDATA = Join-Path $work 'smoke-appdata'
+$env:LOCALAPPDATA = Join-Path $work 'smoke-local'
+New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
+$smokeLog = Join-Path $evidence 'standalone.engine.log'
+Invoke-Godot (Join-Path $smokeDir 'LUCA.exe') $smokeDir @('--headless','--verbose','--log-file',$smokeLog,
+    '--fixed-fps','60','--quit-after','180') 45 'standalone'
+$log = Read-EngineLog 'standalone'
+if ($log -notmatch 'Loading resource:\s+res://scenes/main/main\.tscn') { throw 'Normal lobby scene not observed in standalone log' }
+foreach ($saveDirectory in @('worlds','creatures')) {
+    $observed = Get-ChildItem -LiteralPath $env:APPDATA -Directory -Recurse |
+        Where-Object { $_.Name -eq $saveDirectory } | Select-Object -First 1
+    if ($null -eq $observed) { throw "Expected project startup directory $saveDirectory not found in isolated profile" }
+}
+
+$checksum = "$archive.sha256"
+$zipHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath $checksum -Value "$zipHash  $name.zip"
+Copy-Item -LiteralPath $checksum -Destination $evidence
+$summary = "PASS: extracted Windows x64 export launched its normal lobby headlessly for 180 iterations and exited with code 0. No rendering, audio or physical-device claim."
+Set-Content -LiteralPath (Join-Path $evidence 'standalone-result.txt') -Value "$summary [commit $sha]"
+Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "### LUCA Windows x64 playtest", '', $summary, '', "Commit: $sha", "ZIP SHA-256: $zipHash"
+Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "name=$name", "archive=$archive", "checksum=$checksum"
+Write-Host $summary
