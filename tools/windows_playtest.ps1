@@ -10,6 +10,7 @@ if (-not [Environment]::Is64BitOperatingSystem -or
 }
 
 $releaseRoot = 'https://github.com/godotengine/godot/releases/download/4.7.2-stable'
+$officialSource = 'https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable'
 # Digests from the official release asset API, not from the downloaded archives.
 $editorSha = '731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953'
 $templateSha = 'f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011'
@@ -26,9 +27,9 @@ $env:APPDATA = $exportAppData
 $env:LOCALAPPDATA = Join-Path $work 'export-local'
 New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
 
-function Get-VerifiedArtifact([string]$Name, [string]$Expected) {
+function Get-VerifiedArtifact([string]$Name, [string]$Expected, [string]$Source = $releaseRoot) {
     $dest = Join-Path $work $Name
-    & curl.exe --fail --location --retry 2 --retry-max-time 540 --connect-timeout 25 --max-time 480 --output $dest "$releaseRoot/$Name"
+    & curl.exe --fail --location --retry 2 --retry-max-time 540 --connect-timeout 25 --max-time 480 --output $dest "$Source/$Name"
     if ($LASTEXITCODE -ne 0) { throw "Download failed: $Name ($LASTEXITCODE)" }
     $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLowerInvariant()
     if ($actual -cne $Expected) { throw "Official Godot artifact hash mismatch: $Name" }
@@ -125,6 +126,13 @@ foreach ($required in @('LUCA.exe','LUCA.pck')) {
         throw "Missing export: $required"
     }
 }
+
+# Keep Godot's redistribution notices with the player-facing bundle.
+$notices = Join-Path $stage 'Godot licensing'
+New-Item -ItemType Directory -Path $notices | Out-Null
+$license = Get-VerifiedArtifact 'LICENSE.txt' 'b0435e3b3e4e55238f05f4b306f30524a1b2e20147810d436eaa554fa6855c80' $officialSource
+$copyright = Get-VerifiedArtifact 'COPYRIGHT.txt' 'cb1980c88089573bcacd7221d777c689bb8bbd778799f24c27fca0fe5f774d6d' $officialSource
+Copy-Item -LiteralPath $license,$copyright -Destination $notices
 
 @"
 LUCA: Genesis to Cosmos - Windows x64 playtest
