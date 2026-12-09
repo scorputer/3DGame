@@ -156,7 +156,12 @@ $smokeLog = Join-Path $evidence 'standalone.engine.log'
 Invoke-Godot (Join-Path $smokeDir 'LUCA.exe') $smokeDir @('--headless','--verbose','--log-file',$smokeLog,
     '--fixed-fps','60','--quit-after','180') 45 'standalone'
 $log = Read-EngineLog 'standalone'
-if ($log -notmatch 'Loading resource:\s+res://scenes/main/main\.tscn') { throw 'Normal lobby scene not observed in standalone log' }
+# Godot release exports remap text scenes to compiled .scn files. Match the
+# canonical resource path on completed load, not the remapped loading line.
+if ($log -notmatch "Completed load for: 'res://scenes/main/main\.tscn'" -or
+    $log -notmatch "Completed load for: 'res://scripts/main/main_menu\.gd'") {
+    throw 'Normal lobby scene and script did not complete loading in the standalone log'
+}
 foreach ($saveDirectory in @('worlds','creatures')) {
     $observed = Get-ChildItem -LiteralPath $env:APPDATA -Directory -Recurse |
         Where-Object { $_.Name -eq $saveDirectory } | Select-Object -First 1
@@ -167,7 +172,7 @@ $checksum = "$archive.sha256"
 $zipHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $checksum -Value "$zipHash  $name.zip"
 Copy-Item -LiteralPath $checksum -Destination $evidence
-$summary = "PASS: extracted Windows x64 export launched its normal lobby headlessly for 180 iterations and exited with code 0. No rendering, audio or physical-device claim."
+$summary = "PASS: extracted Windows x64 export launched its normal lobby headlessly with a 180-iteration limit and exited with code 0. No rendering, audio or physical-device claim."
 Set-Content -LiteralPath (Join-Path $evidence 'standalone-result.txt') -Value "$summary [commit $sha]"
 Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "### LUCA Windows x64 playtest", '', $summary, '', "Commit: $sha", "ZIP SHA-256: $zipHash"
 Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "name=$name", "archive=$archive", "checksum=$checksum"
