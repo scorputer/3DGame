@@ -3,6 +3,7 @@ extends RefCounted
 ## Signals are bounded development fixtures, not physical units or accuracy claims.
 
 const EnvironmentRules = preload("res://scripts/simulation/environment_module.gd")
+const HabitatCompetition = preload("res://scripts/simulation/habitat_competition.gd")
 const LivingSystems = preload("res://scripts/simulation/living_systems_module.gd")
 # The new transition rules change replay semantics. Do not restore older fixtures
 # and silently advance them under the wrong model. No player saves use this schema.
@@ -48,6 +49,10 @@ func next_milestone() -> Dictionary:
 					entry["seed_limit"] = capacity
 		return {"scale": scale, "unmet": unmet, "forced_block": scale == _blocked_scale}
 	return {}
+
+## Read-only experiment for the current seed, independent of the timeline tick.
+func habitat_outlook() -> Dictionary:
+	return HabitatCompetition.compare(_seed)
 
 func snapshot() -> Dictionary:
 	return {
