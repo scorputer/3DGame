@@ -79,3 +79,8 @@ func _on_join_pressed() -> void:
 
 func _on_multiscale_timeline_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/simulation/multiscale_timeline.tscn")
+
+func _on_habitat_sandbox_pressed() -> void:
+	var result := get_tree().change_scene_to_file("res://scenes/simulation/habitat_sandbox.tscn")
+	if result != OK:
+		status_label.text = "Could not open the Habitat Sandbox."
