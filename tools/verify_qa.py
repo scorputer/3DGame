@@ -110,6 +110,10 @@ def main():
         output, env, r"=== TIMELINE LOBBY: [1-9]\d* passed, 0 failed ===",
     )
     # Launch through project.godot so a broken player entry scene fails CI.
+    habitat_sandbox_lobby = run(
+        "habitat-sandbox-lobby", [GODOT, "--headless", "--script", "tests/test_habitat_sandbox_lobby.gd"],
+        output, env, r"=== HABITAT SANDBOX LOBBY: [1-9]\d* passed, 0 failed ===",
+    )
     startup = run(
         "startup", [GODOT, "--headless", "--quit-after", "5"], output, env,
     )
@@ -172,7 +176,7 @@ def main():
                     f"res://tests/{scene}.tscn"],
             output, env, rf"=== {marker}: [1-9]\d* passed, 0 failed ===",
         ))
-    passed = all((units, simulation, environment, habitat_competition, living_systems, society, timeline, timeline_lobby,
+    passed = all((units, simulation, environment, habitat_competition, living_systems, society, timeline, timeline_lobby, habitat_sandbox_lobby,
                   startup, touch, desktop_movement, motion, encounter, discovery,
                   lobby, gestures, feeding, ocean, *extra_gates))
     rendered_timeline = run(
@@ -181,6 +185,12 @@ def main():
         output, env, r"=== TIMELINE LOBBY: [1-9]\d* passed, 0 failed ===",
     )
     passed = passed and rendered_timeline and (output / "timeline-preview.png").is_file()
+    rendered_habitat = run(
+        "rendered-habitat-sandbox", [GODOT, "--rendering-method", "gl_compatibility",
+                                      "--audio-driver", "Dummy", "--script", "tests/test_habitat_sandbox_lobby.gd"],
+        output, env, r"=== HABITAT SANDBOX LOBBY: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = passed and rendered_habitat and (output / "habitat-sandbox-portrait.png").is_file()
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),

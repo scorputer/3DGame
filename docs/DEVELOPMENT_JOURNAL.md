@@ -77,5 +77,15 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 ## 2026-12-09 — Habitat competition fixture and branch audit
 
 - An isolated, seeded fixture lets streamlined and armored body plans compete for the same food stock. Streamlining wins in open water; armor wins in the sheltered reef fixture. These are authored game scores, not biological predictions. No player-facing view, progression, AI, save format or mobile controls changed.
-- **Local Godot 4.7.2:** 42 habitat checks, 29 integrated, 28 timeline, 6 lobby and 17 living-systems checks passed. Added the habitat test to the full CI gate. Full CI is required before integration.
+- **Local Godot 4.7.2:** 42 habitat checks, 29 integrated, 28 timeline, 6 lobby and 17 living-systems checks passed. [PR #17](https://github.com/scorputer/3DGame/pull/17) passed [combined QA](https://github.com/scorputer/3DGame/actions/runs/48366560466) and merged as `1def0cfc`. [Exact-main QA](https://github.com/scorputer/3DGame/actions/runs/48369608305) passed the 42 habitat checks, rendered timeline, regression and replay evidence.
 - **Branch audit:** [godot472 / PR #6](https://github.com/scorputer/3DGame/pull/6/files) was 6 unique commits ahead and 47 behind `5f6a6c9`. Keep main saves, gestures, wildlife and existing QA. The donor save manager is session-only; its gameplay rewrite removes existing suites and systems. Only consider isolated ports: ignore generated files without removing tracked caches, adapt geometry checks to count failures, and consider a visual-only joystick indicator after device testing. No donor branch was changed.
+
+### Standalone Windows x64 playtest
+
+- **Verified:** [PR #18](https://github.com/scorputer/3DGame/pull/18) packaged candidate `d35e01f4e206`. [Windows run #3](https://github.com/scorputer/3DGame/actions/runs/48348293482) launched the extracted executable headlessly with isolated saves, loaded the normal lobby, and exited cleanly. [Full Godot QA #57](https://github.com/scorputer/3DGame/actions/runs/48348293764) passed on the same candidate. Main merge `64cf36d` has the identical tree.
+- **Delivered Dec 9:** `LUCA-windows-x64-playtest-d35e01f4e206.zip` (39,650,065 bytes, SHA-256 `02b615f059abadaca6e2b98f918a5dae02b58f8aad8712162d1b570e4c042d41`). Unsigned, no editor required, not a GitHub Release. The ZIP predates the habitat merge. Visible graphics and physical Windows mouse feel and phone testing remain unverified.
+
+## 2026-12-10 — Habitat Sandbox candidate
+
+- The optional lobby route compares equal starting body plans with one habitat switch. Open water favors streamlining; sheltered reef favors armor. Rankings are written out, not color-only. The experiment is not world history and does not change save or progression state.
+- **Local Godot 4.7.2:** 15 lobby-route checks passed at desktop and a simulated 320-pixel-wide portrait viewport. The route test also opens the separate Genesis Timeline and checks that seed 0 still has no life. Existing timeline route (6), habitat model (42), integrated simulation (29), and static project validation passed. Added a rendered CI check and required portrait screenshot. Full CI and physical devices remain unverified.
