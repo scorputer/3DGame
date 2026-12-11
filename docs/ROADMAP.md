@@ -5,8 +5,8 @@
 | Target | Deliverable |
 | --- | --- |
 | Dec 5–8 | [PR #8](https://github.com/scorputer/3DGame/pull/8) and the [seeded simulation scaffold](https://github.com/scorputer/3DGame/pull/9) are merged. Audit complete: preserve main saves, input, wildlife and QA. |
-| Dec 9–15 | [Environment and living-systems rules](https://github.com/scorputer/3DGame/pull/12) landed early with full QA. [Seeded habitat competition](https://github.com/scorputer/3DGame/pull/17) also passed exact-main QA. Next, make it visible in a separate optional sandbox. |
-| Dec 16–22 | Landed early: societies, civilizations, exploration, and an opt-in timeline that explains distinct outcomes. Source and standalone Windows x64 playtests were delivered. Windows headless startup passed; rendered Windows and physical-device checks are pending. |
+| Dec 9–15 | [Environment and living-systems rules](https://github.com/scorputer/3DGame/pull/12) landed early with full QA. [Seeded habitat competition](https://github.com/scorputer/3DGame/pull/17) also passed exact-main QA. The [optional Habitat Sandbox](https://github.com/scorputer/3DGame/pull/19) is playable from the lobby without touching saves. |
+| Dec 16–22 | Landed early: societies, civilizations, exploration, and an opt-in timeline that explains distinct outcomes. A source ZIP and standalone Windows x64 playtest are verified. The [Sandbox Windows build](https://github.com/scorputer/3DGame/actions/runs/48725627375) loaded the ordinary lobby and captured a frame using the hosted Compatibility renderer. Physical-device checks are pending. |
 | Dec 23–27 | Exercise deterministic replay, persistence, mobile smoke tests, bounded performance, and unchanged existing gameplay. |
 | Dec 28–31 | Fix blockers and publish a versioned playable candidate with a changelog, commit, platform, and fresh QA evidence. |
 
