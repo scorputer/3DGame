@@ -18,6 +18,12 @@ func _run() -> void:
 	var world_id: String = manager.active_world_id
 	var world_meta: Dictionary = manager.active_world_meta.duplicate(true)
 	var dna := str(root.get_node("DNAStorage").active_player_dna)
+	var shipping_size := root.size
+	for window_size in [Vector2i(640, 360), Vector2i(852, 393)]:
+		if not await _exercise_shipping_touch(window_size):
+			_finish()
+			return
+	root.size = shipping_size
 	var open := current_scene.find_child("HabitatSandboxButton") as Button
 	_expect(open != null and current_scene.find_child("TimelineButton") != null,
 			"sandbox and timeline have separate lobby entries")
@@ -98,6 +104,54 @@ func _run() -> void:
 	_expect(manager.active_world_id == world_id and manager.active_world_meta == world_meta
 			and str(root.get_node("DNAStorage").active_player_dna) == dna, "screens leave active world and DNA unchanged")
 	_finish()
+
+## Run at two landscape window sizes with the production canvas stretch and
+## default Godot touch-to-mouse bridge still in effect.
+func _exercise_shipping_touch(window_size: Vector2i) -> bool:
+	root.size = window_size
+	await process_frame
+	await process_frame
+	var scenario := "%dx%d" % [window_size.x, window_size.y]
+	var canvas_size := root.get_visible_rect().size
+	_expect(root.size == window_size and canvas_size.x > float(window_size.x),
+			scenario + " exercises scaled canvas, not an unscaled viewport")
+	var open := current_scene.find_child("HabitatSandboxButton") as Button
+	if open == null:
+		_expect(false, scenario + " shipping lobby sandbox button present")
+		return false
+	await _tap(open)
+	var opened := await _wait_for(SANDBOX)
+	_expect(opened, scenario + " touch opens sandbox")
+	if not opened:
+		return false
+	var ranking := current_scene.find_child("RankingSummary", true, false) as Label
+	var toggle := current_scene.find_child("SwitchHabitatButton", true, false) as Button
+	var back := current_scene.find_child("LobbyButton", true, false) as Button
+	if ranking == null or toggle == null or back == null:
+		_expect(false, scenario + " shipping sandbox controls present")
+		return false
+	await _tap(toggle)
+	_expect(ranking.text == "Armored leads", scenario + " touch selects reef and reverses ranking")
+	await _tap(toggle)
+	_expect(ranking.text == "Streamlined leads", scenario + " second touch returns to open water")
+	await _tap(back)
+	var returned := await _wait_for(LOBBY)
+	_expect(returned, scenario + " touch exits to lobby")
+	return returned
+
+func _tap(button: Button) -> void:
+	await process_frame
+	await process_frame
+	# Input.parse_input_event exercises the real touch emulation path.
+	# Input coordinates are in window space, including any letterbox offset.
+	var target := root.get_final_transform() * button.get_global_rect().get_center()
+	for held in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.index = 0
+		event.position = target
+		event.pressed = held
+		Input.parse_input_event(event)
+		await process_frame
 
 func _click(button: Button) -> void:
 	await process_frame
