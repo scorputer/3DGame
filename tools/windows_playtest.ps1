@@ -144,9 +144,13 @@ Open LUCA.exe; no Godot editor is required.
 To try the new world steering, right-click in the world. W/S move forward/back,
 A/D strafe, and diagonals work. Press Esc or right-click again to switch back.
 
-CI checks headless startup only. Rendered graphics, audio, controls, and Windows
-device interactions still need a hands-on playtest. Do not override your
-organization's security warnings for this unsigned build.
+New in this candidate: open Habitat Sandbox from the lobby to compare the
+same body plans in open water and on a sheltered reef without changing saves.
+Changelog and QA: https://github.com/scorputer/3DGame/blob/$sha/docs/DEVELOPMENT_JOURNAL.md
+
+Native headless startup is required; hosted rendered evidence is advisory.
+Audio, controls, and Windows device interactions still need a hands-on
+playtest. Follow your organization's security policy for this unsigned build.
 "@ | Set-Content -LiteralPath (Join-Path $stage 'PLAYTEST.txt')
 
 $archive = Join-Path $work "$name.zip"
@@ -176,12 +180,81 @@ foreach ($saveDirectory in @('worlds','creatures')) {
     if ($null -eq $observed) { throw "Expected project startup directory $saveDirectory not found in isolated profile" }
 }
 
+# Advisory GPU/desktop evidence, never a replacement for the required smoke.
+function Invoke-RenderedLobby([string]$Executable, [string]$Folder) {
+    $notes = [Collections.Generic.List[string]]::new()
+    foreach ($mode in @('default','compatibility')) {
+        $label = "rendered-$mode"
+        try {
+            $env:APPDATA = Join-Path $work "$label-appdata"
+            $env:LOCALAPPDATA = Join-Path $work "$label-local"
+            $frames = Join-Path $work "$label-frames"
+            New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA,$frames | Out-Null
+            $renderLog = Join-Path $evidence "$label.engine.log"
+            $movie = Join-Path $frames 'lobby.png'
+            $options = @('--verbose','--windowed','--resolution','960x540','--audio-driver','Dummy',
+                '--log-file',$renderLog,'--write-movie',$movie,'--fixed-fps','24','--quit-after','24')
+            if ($mode -eq 'compatibility') {
+                $options += @('--rendering-method','gl_compatibility')
+            }
+            Invoke-Godot $Executable $Folder $options 30 $label
+            $renderText = Read-EngineLog $label
+            if ($renderText -notmatch "Completed load for: 'res://scenes/main/main\.tscn'" -or
+                $renderText -notmatch "Completed load for: 'res://scripts/main/main_menu\.gd'") {
+                throw 'Rendered process did not finish loading the expected lobby'
+            }
+            $pngs = @(Get-ChildItem -LiteralPath $frames -File -Filter '*.png' | Sort-Object Name)
+            if ($pngs.Count -lt 12) { throw "Expected at least 12 movie frames; observed $($pngs.Count)" }
+            # Use the final Godot-written frame, not a screenshot of the hosted desktop.
+            Add-Type -AssemblyName System.Drawing.Common
+            $frame = $pngs[-1].FullName
+            $image = [Drawing.Bitmap]::new($frame)
+            try {
+                $width = $image.Width
+                $height = $image.Height
+                if ($width -lt 640 -or $height -lt 360) { throw "Unexpected movie frame size: $width x $height" }
+                $colors = [Collections.Generic.HashSet[int]]::new()
+                $lit = 0
+                for ($row = 1; $row -le 12; $row++) {
+                    for ($col = 1; $col -le 20; $col++) {
+                        $pixel = $image.GetPixel([int][Math]::Floor($width * $col / 21),
+                            [int][Math]::Floor($height * $row / 13))
+                        if ($pixel.A -gt 32 -and ([int]$pixel.R + [int]$pixel.G + [int]$pixel.B) -gt 60) {
+                            $lit += 1
+                            [void]$colors.Add($pixel.ToArgb())
+                        }
+                    }
+                }
+                if ($lit -lt 12 -or $colors.Count -lt 8) { throw 'Frame appears blank, transparent, or too flat' }
+            } finally {
+                $image.Dispose()
+            }
+            $capture = Join-Path $evidence 'rendered-lobby.png'
+            Copy-Item -LiteralPath $frame -Destination $capture
+            $frameHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $capture).Hash.ToLowerInvariant()
+            $renderStatus = "PASS (advisory): Windows hosted $mode renderer, $width x $height lobby PNG, $($pngs.Count) captured frames. PNG SHA-256: $frameHash. No physical device or interactive playtest claim."
+            $notes.Add($renderStatus)
+            Set-Content -LiteralPath (Join-Path $evidence 'rendered-result.txt') -Value $notes
+            return $renderStatus
+        } catch {
+            $notes.Add("$($mode): $($_.Exception.Message)")
+        }
+    }
+    $renderStatus = 'UNVERIFIED (advisory): hosted Windows produced no validated rendered lobby frame. See rendered-result.txt and available engine logs; the required headless gate is separate.'
+    $notes.Add($renderStatus)
+    Set-Content -LiteralPath (Join-Path $evidence 'rendered-result.txt') -Value $notes
+    return $renderStatus
+}
+
+$renderSummary = Invoke-RenderedLobby (Join-Path $smokeDir 'LUCA.exe') $smokeDir
+
 $checksum = "$archive.sha256"
 $zipHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $checksum -Value "$zipHash  $name.zip"
 Copy-Item -LiteralPath $checksum -Destination $evidence
-$summary = "PASS: extracted Windows x64 export launched its normal lobby headlessly with a 180-iteration limit and exited with code 0. No rendering, audio or physical-device claim."
+$summary = "PASS: extracted Windows x64 export launched its normal lobby headlessly with a 180-iteration limit and exited with code 0. This required check is headless only."
 Set-Content -LiteralPath (Join-Path $evidence 'standalone-result.txt') -Value "$summary [commit $sha]"
-Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "### LUCA Windows x64 playtest", '', $summary, '', "Commit: $sha", "ZIP SHA-256: $zipHash"
+Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "### LUCA Windows x64 playtest", '', $summary, '', $renderSummary, '', "Commit: $sha", "ZIP SHA-256: $zipHash"
 Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "name=$name", "archive=$archive", "checksum=$checksum"
 Write-Host $summary
+Write-Host $renderSummary
