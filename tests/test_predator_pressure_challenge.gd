@@ -29,6 +29,19 @@ func _initialize() -> void:
 	_expect(boundary["pressure_after"] == 0, "mitigation cannot exceed pressure")
 	_expect(Challenge.evaluate(OPEN, Vector2i(100, 100), SPEED)["pressure_after"] == 0, "no pressure without targeting")
 
+	# Mild encounters reward saving DNA rather than maxing every defense.
+	var threshold_body := Vector2i(65, 44)
+	var open_small := Challenge.evaluate(OPEN, threshold_body, Vector3i(0, 2, 0))
+	_expect(open_small["pressure_after"] == 0 and open_small["remaining"] == 4,
+			"two speed clear the mild open-water threat and save four DNA")
+	_expect(Challenge.evaluate(OPEN, threshold_body, Vector3i(0, 1, 0))["pressure_after"] > 0,
+			"one speed is not enough against the same open-water threat")
+	var reef_small := Challenge.evaluate(REEF, threshold_body, Vector3i(1, 0, 0))
+	_expect(reef_small["pressure_after"] == 0 and reef_small["remaining"] == 5,
+			"one armor clears the mild reef threat and saves five DNA")
+	_expect(Challenge.evaluate(REEF, threshold_body, NONE)["pressure_after"] > 0,
+			"the mild reef threat does not clear without defense")
+
 	var prior := Competition.compare(42)
 	for habitat in [OPEN, REEF]:
 		var baseline := Challenge.evaluate(habitat, PREY, NONE)
