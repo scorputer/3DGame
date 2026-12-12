@@ -47,6 +47,10 @@ layout_mode = 2
 layout_mode = 2
 tooltip_text = "Starting habitat for a new solo world"
 
+[node name="Reproduction" type="OptionButton" parent="CenterContainer/PanelContainer/VBox"]
+layout_mode = 2
+tooltip_text = "Applies to a new Discovery world. Resuming keeps your saved lineage."
+
 [node name="DiscoveryButton" type="Button" parent="CenterContainer/PanelContainer/VBox"]
 layout_mode = 2
 text = "Play or Resume Discovery (Solo)"

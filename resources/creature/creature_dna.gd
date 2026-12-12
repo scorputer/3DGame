@@ -95,6 +95,7 @@ const SKIN_CATALOG := {
 @export var genome_hash: String = ""
 ## Discovery follows the founding genome across subsequent edits.
 @export var lineage_id: String = ""
+@export var budding := false
 @export var parent_hashes: PackedStringArray = PackedStringArray()
 
 @export_group("Morphology")
@@ -370,6 +371,9 @@ func to_canonical_dict() -> Dictionary:
 		"parts": _canonical_parts(),
 	}
 
+	# Omit the default so existing paired lineages and purchased visits still match.
+	if budding:
+		result.budding = true
 	# Keep legacy genome hashes stable for the default body plan.
 	if body_plan in ["star", "bell"]:
 		result.body_plan = body_plan
@@ -413,6 +417,7 @@ static func from_dict(d: Dictionary) -> CreatureDNA:
 		dna.arm_count = clampi(int(d.get("arm_count", 5)), 3, 9)
 		dna.arm_reach = clampf(float(d.get("arm_reach", 0.8)), 0.25, 1.25)
 	dna.lineage_id = str(d.get("lineage_id", ""))
+	dna.budding = d.get("budding", false) == true
 	dna.species_name = str(d.get("species_name", "Imported Organism"))
 	dna.creator_id = str(d.get("creator_id", "unknown"))
 	var ph: Array = d.get("parent_hashes", [])

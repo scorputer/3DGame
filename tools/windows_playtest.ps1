@@ -129,6 +129,13 @@ Invoke-Godot $editor $source @('--headless','--path',$source,'--log-file',$parts
 if (-not (Select-String -LiteralPath (Join-Path $evidence 'body-plans.stdout.log') -Pattern '=== BODY PLANS: [1-9]\d* passed, 0 failed ===' -Quiet)) {
     throw 'Missing successful body plan summary'
 }
+$cycleLog = Join-Path $evidence 'life-cycle.engine.log'
+Invoke-Godot $editor $source @('--headless','--path',$source,'--log-file',$cycleLog,
+    '--fixed-fps','60','res://tests/life_cycle.tscn') 180 'life-cycle'
+[void](Read-EngineLog 'life-cycle')
+if (-not (Select-String -LiteralPath (Join-Path $evidence 'life-cycle.stdout.log') -Pattern '=== LIFE CYCLE: [1-9]\d* passed, 0 failed ===' -Quiet)) {
+    throw 'Missing successful life cycle summary'
+}
 $exportLog = Join-Path $evidence 'export.engine.log'
 $target = Join-Path $stage 'LUCA.exe'
 Invoke-Godot $editor $source @('--headless','--verbose','--path',$source,'--log-file',$exportLog,
@@ -162,6 +169,14 @@ WASD or left-drag takes over. Press Esc to cancel and deselect.
 With nothing selected, right-click for rear-view steering. Turn the mouse
 and hold left to move. W/S move forward/back and A/D strafe.
 Press Esc or right-click again to release the cursor.
+
+Start a new generation
+- Tap Call mate, then Mate when your relative arrives. Stay close briefly.
+- For an asexual lineage choose Budding in the Lab, then tap Bud in the world.
+- Watch the embryo grow or tap to skip. Edit your offspring and press Hatch.
+- Return to world keeps the visit available and discards uncommitted edits.
+- Greet gives a friendship and a chance to exchange DNA with other swimmers.
+- Switch on Chases in Free Play Sanctuary for a harmless bump. Swim away to escape.
 
 Try the new creatures
 - Open 3D Creature Sculpting Lab from the lobby for all 42 parts.

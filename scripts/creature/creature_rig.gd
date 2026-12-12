@@ -67,6 +67,7 @@ var body_size := 1.0
 var swim_height := 0.40
 var depth_control := 0.0
 var water_motion := Vector3.ZERO
+var swimming_intent := Vector3.ZERO
 
 var is_submerged: bool = true
 
@@ -1108,6 +1109,7 @@ func _physics_process(delta: float) -> void:
 		dir = pointer.course(delta, spd, assisted_flow)
 		if pointer.destination.is_finite():
 			flow = assisted_flow
+	swimming_intent = dir
 	braced = has_legs and is_on_floor() and dir.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 0.15
 
 	if sprinting and dir.length() > 0.1:

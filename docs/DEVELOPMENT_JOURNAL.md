@@ -116,3 +116,21 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 - Combined the Creator work and selected-creature navigation in one playtest. Free Play has 42 parts across seven grids plus Skin. Four editable drafts demonstrate shells, flexible appendages, radial arms and a bell. Preview swim freezes on input. Radial plans save their type, arm count and reach while ordinary spine designs retain their original serialization.
 - Right-click travel checks clearance at the current depth, compares short paths on both sides and can replan after a stall. Manual steering stays direct. Enclosed destinations and complex mazes may need another click.
 - The body-plan test scene covers draft switching, preview, radial placement and DNA round trips. The desktop tests include a successful detour and a wall too wide to pass. Visual QA captures every grid, the four example drafts and an animated turntable.
+
+## 2026-12-12 · First hatch
+
+Paired calls now seek a compatible member of the player's lineage. Asexual
+lineages can bud. Other species offer one-tap greetings, shared pigmentation
+and friendship. The birth banner leads directly to a skippable embryo
+sequence using the editable rig. The visit is saved before the celebration,
+and Hatch commits the new generation and any Discovery spending together.
+
+Seeded visitors appear near the starting area and in neighboring ocean patches.
+One predator at a time may briefly pursue the player. Swimming away, blocking
+its view or taking one harmless bump sends it away. Free Play Sanctuary has
+a Chases switch, off by default.
+
+Regression coverage includes ordinary Discovery and Free Play buttons, mate
+eligibility, interrupted courtship, skip and resume, inherited anatomy, stable
+growth transforms, single-spend accounting, and a normal-speed hatchling
+escape. The courtship and chase recordings exercise live game logic.

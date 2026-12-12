@@ -6,6 +6,7 @@ extends Node
 const CREATURES_ROOT := "user://creatures"
 const PNG_CHUNK_KEYWORD := "LUCA_DNA"
 
+var opening_offspring := false
 var active_player_dna: CreatureDNA = null
 var _crc_table: PackedInt64Array = PackedInt64Array()
 

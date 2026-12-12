@@ -182,6 +182,7 @@ def main():
     )
     extra_gates = []
     for scene, marker in (("body_plans", "BODY PLANS"),
+                          ("life_cycle", "LIFE CYCLE"),
                           ("creature_framing", "FRAMING"),
                           ("ocean_encounters", "OCEAN ENCOUNTERS"),
                           ("first_swim", "FIRST SWIM"),
@@ -226,7 +227,7 @@ def main():
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
     if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
-        for replay, marker in (("bodies", "BODIES"), ("courtship", "COURTSHIP"), ("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
+        for replay, marker in (("bodies", "BODIES"), ("courtship", "COURTSHIP"), ("chase", "CHASE"), ("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
             clip = output / f"{replay}.mp4"
             recorded = run(
                 f"{replay}-replay",

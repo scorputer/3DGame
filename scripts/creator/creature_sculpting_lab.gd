@@ -26,12 +26,15 @@ var palette := preload("res://scripts/creator/part_palette.gd").new()
 const ExamplePanel := preload("res://scripts/creator/body_examples.gd")
 var examples: ExamplePanel
 var swim_button := Button.new()
+var reproduction: OptionButton
 var _star_controls := VBoxContainer.new()
 var _arm_count := HSlider.new()
 var _arm_reach := HSlider.new()
 var _star_label := Label.new()
 var _parent_dna: CreatureDNA
 var _visit_state := {}
+const Reveal := preload("res://scripts/creator/offspring_reveal.gd")
+var _reveal: Reveal
 var _tap_kind := ""
 var _inspecting_placement := false
 var _transform_panel := VBoxContainer.new()
@@ -106,7 +109,9 @@ func _ready() -> void:
 	rig.preview_mode = true
 	working_dna = DNAStorage.active_player_dna.duplicate(true) if DNAStorage.active_player_dna else CreatureDNA.create_default()
 	WorldSaveManager.register_lineage(working_dna)
-	if WorldSaveManager.in_discovery():
+	var arrived := DNAStorage.opening_offspring
+	DNAStorage.opening_offspring = false
+	if WorldSaveManager.in_discovery() or arrived:
 		_visit_state = WorldSaveManager.load_player_state("peer_1")
 		_parent_dna = CreatureDNA.from_dict(_visit_state.dna) if _visit_state.has("dna") else working_dna.duplicate(true)
 		var visit: Dictionary = _visit_state.get("evolution_visit", {})
@@ -213,16 +218,48 @@ func _ready() -> void:
 	$CanvasLayer.move_child(_spine, 0)
 	set_joint_handles_visible(false)
 	_apply_and_refresh("Tap the torso to sculpt its segments. Double-click or hold a part to edit it.")
+	if arrived and not _visit_state.get("evolution_visit", {}).is_empty():
+		_start_reveal()
+
+
+func _start_reveal() -> void:
+	_toggle_swim(true)
+	$CanvasLayer/RootLayout.modulate.a = 0
+	_reveal = Reveal.new()
+	rig.add_child(_reveal)
+	_reveal.start(rig)
+
+
+func _finish_reveal() -> void:
+	_reveal.queue_free()
+	_reveal = null
+	rig.skeleton.visible = true
+	_toggle_swim(false)
+	$CanvasLayer/RootLayout.modulate.a = 1
+	_apply_and_refresh("Your offspring is ready to sculpt.")
 
 
 func _build_body_plans(right: VBoxContainer) -> void:
-	if not WorldSaveManager.in_discovery():
+	if not _parent_dna:
 		examples = ExamplePanel.new()
 		right.add_child(examples)
 		right.move_child(examples, 0)
 		examples.drafts[""] = working_dna
 		examples.setup()
 		examples.loaded.connect(_load_example)
+		reproduction = OptionButton.new()
+		reproduction.name = "Reproduction"
+		reproduction.add_item("Reproduction · Paired")
+		reproduction.add_item("Reproduction · Budding")
+		reproduction.custom_minimum_size.y = 40
+		right.add_child(reproduction)
+		right.move_child(reproduction, 1)
+		reproduction.item_selected.connect(func(index: int):
+			working_dna.budding = index == 1
+			working_dna.lineage_id = ""
+			working_dna.recompute_hash()
+			WorldSaveManager.register_lineage(working_dna)
+			_apply_and_refresh("Bud on your own." if index == 1 else "Call a mate from your lineage."))
 	right.add_child(_star_controls)
 	right.move_child(_star_controls, 0)
 	swim_button.text = "Preview swim"
@@ -269,6 +306,8 @@ func _sync_plan() -> void:
 	_torso_button.visible = working_dna.body_plan == "spine"
 	if examples:
 		examples.visible = palette.category == "" and not _inspecting_placement and not _spine.visible
+		reproduction.visible = examples.visible
+		reproduction.select(int(working_dna.budding))
 	_arm_count.set_value_no_signal(working_dna.arm_count)
 	_arm_reach.set_value_no_signal(working_dna.arm_reach)
 	_star_label.text = "Arms   %d     ·     Reach   %.2f" % [working_dna.arm_count, working_dna.arm_reach]
@@ -437,6 +476,7 @@ func _on_import_code_pressed() -> void:
 		return
 	if _parent_dna:
 		imported.lineage_id = _parent_dna.lineage_id
+		imported.budding = _parent_dna.budding
 	if examples:
 		examples.drafts[""] = imported
 		examples.choose("")
@@ -447,15 +487,21 @@ func _on_import_code_pressed() -> void:
 
 
 func _on_spawn_world_pressed() -> void:
-	if WorldSaveManager.in_discovery():
+	if _reveal:
+		return
+	if _parent_dna:
 		var state := WorldSaveManager.load_player_state("peer_1")
 		var error := _evolution_error(state)
 		if not error.is_empty():
 			status_label.text = error
 			return
 		var visit: Dictionary = state.evolution_visit
-		working_dna.parent_hashes = PackedStringArray([str(visit.parent), str(visit.mate)])
-		state.ep = int(state.ep) - int(working_dna.upgrade_quote(_parent_dna).cost)
+		working_dna.parent_hashes = PackedStringArray([str(visit.parent)])
+		working_dna.budding = _parent_dna.budding
+		if not _parent_dna.budding:
+			working_dna.parent_hashes.append(str(visit.mate))
+		if WorldSaveManager.in_discovery():
+			state.ep = int(state.ep) - int(working_dna.upgrade_quote(_parent_dna).cost)
 		state.evolution_visit = {}
 		state.nutrition = 0.0
 		state.dna = working_dna.to_dict()
@@ -476,7 +522,11 @@ func _on_spawn_world_pressed() -> void:
 func _evolution_error(state: Dictionary) -> String:
 	var visit: Dictionary = state.get("evolution_visit", {})
 	if _parent_dna == null or visit.is_empty() or visit.get("lineage") != _parent_dna.lineage_id or visit.get("parent") != _parent_dna.genome_hash:
-		return "Mate with a nearby adult forager to open an evolution visit."
+		return "Reproduce to open an evolution visit."
+	if _parent_dna.budding != bool(visit.get("budding", false)) or (not _parent_dna.budding and str(visit.get("mate", "")).is_empty()):
+		return "The visit does not match this lineage."
+	if not WorldSaveManager.in_discovery():
+		return ""
 	var quote := working_dna.upgrade_quote(_parent_dna)
 	for kind in quote.added:
 		if not CreatureDNA.PART_CATALOG.has(kind) or not WorldSaveManager.part_available(kind, working_dna):
@@ -486,7 +536,7 @@ func _evolution_error(state: Dictionary) -> String:
 
 
 func _on_back_menu_pressed() -> void:
-	if WorldSaveManager.in_discovery() and _parent_dna:
+	if _parent_dna:
 		DNAStorage.active_player_dna = _parent_dna.duplicate(true)
 		get_tree().change_scene_to_file("res://scenes/world/biome_world.tscn")
 		return
@@ -520,6 +570,8 @@ func _apply_and_refresh(msg: String) -> void:
 		var commit_button := $CanvasLayer/RootLayout/BottomBar/SpawnWorldBtn as Button
 		var quote := working_dna.upgrade_quote(_parent_dna)
 		commit_button.text = "Hatch · %d / %d EP" % [quote.cost, int(_visit_state.get("ep", 0))]
+		if not WorldSaveManager.in_discovery():
+			commit_button.text = "Hatch offspring"
 		commit_button.tooltip_text = _evolution_error(_visit_state)
 		commit_button.disabled = not commit_button.tooltip_text.is_empty()
 		if commit_button.disabled:
@@ -792,6 +844,11 @@ func _route_touch(event: InputEvent) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if _reveal:
+		if (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey) and event.pressed:
+			_finish_reveal()
+		get_viewport().set_input_as_handled()
+		return
 	if rig.preview_swim and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
 		if not swim_button.get_global_rect().has_point(event.position):
 			swim_button.button_pressed = false
@@ -1268,6 +1325,11 @@ func _frame_preview() -> void:
 
 
 func _process(delta: float) -> void:
+	if _reveal:
+		_frame_preview()
+		if _reveal.advance(delta):
+			_finish_reveal()
+		return
 	if rig.preview_swim:
 		rig.animate_motion(delta, Vector3(0, 0, 1.25), false)
 	if _shape_dirty:

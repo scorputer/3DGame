@@ -11,7 +11,7 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 
 ## Quickstart in Godot 4.7.2
 1. Unzip and import `project.godot` in **Godot 4.7.2-stable**.
-2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Social Call, `F` Bio-Flash).
+2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Call mate or greet when budding, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
 
 ## Try a body plan
@@ -58,7 +58,7 @@ direction. Growth and current response use gameplay scales.
 ### Finding a swimmer and reading its pace
 
 Two wild foragers feed within sight of a fresh ocean hatch. In an existing
-ocean, press **C** or tap **Call**. A pale ripple follows the closest animal
+ocean, tap **Greet**. A pale ripple follows the closest animal
 that answers. At the edge of the view, a chevron points toward it. The
 respondent swims toward you. A frightened or courting animal can decline.
 The blue-white ring on the thermal sense dial still indicates your home vent.
@@ -85,8 +85,7 @@ spaced chimneys farther out retain their locations when you return.
 
 In **Co-Evolutionary Web** and **Darwinian Crucible**, look for a plated hunter
 turning toward a nearby swimmer and the forager breaking away. **Sanctuary**
-is the quieter habitat for watching families. Use **Call** or **C** near a
-forager. Give it time to finish its response before calling again. On a later
+is the quieter habitat for watching families. Use **Greet** near a forager. Give it time to finish its response before calling again. On a later
 visit, a familiar animal swims up to greet you.
 
 Watch a food patch. Two well-fed wild foragers can approach and circle before
@@ -145,24 +144,39 @@ skin retains the placement. The Lab holds the creature still for precise placeme
 
 ### Meeting and mating
 
-Use **Call** and approach the replying animal. The first close greeting with each
-individual earns **6 EP** once per lineage in that world. A brief two-creature
-camera shot returns to your previous view. Pinch to take control sooner.
-Your first exchange samples a random pigment the donor actually expresses.
-Later first meetings have a 35% chance to share an uncollected pigment.
-The donor receives your markings. In the Lab, choose **Skin → Exchanged pigments**
-and tap a swatch to apply it to the selected color channel. In Discovery, an
-exchange with a paddle carrier can also teach that specialization.
+Tap **Greet** to invite a different species. The first close meeting with each
+swimmer earns **6 EP** once per lineage in that world. A friendly forager
+remembers you. A close-up and banner show the result. Pinch or scroll to
+return to your camera. When a donor has a new pigment, the two of you
+exchange markings. Choose a collected swatch in **Skin → Exchanged pigments**.
+A paddle carrier can also teach that specialization in Discovery.
 
-In **Discovery**, tap **Find mate**. When a receptive adult forager arrives,
-tap **Mate** and stay close for the short courtship. Then choose **Evolution Lab**.
-The offspring inherits the lineage and its mate's glow. Both parents are
-recorded in its DNA. The **Hatch** button shows upgrade cost and available EP.
-Each added part costs its listed price, including each member of a mirrored
-pair. A more expensive skin costs the difference. Reshaping and recoloring
-are free. **Return to world** discards the draft and keeps the visit for later.
-Hatching spends the EP, consumes the visit, and starts the offspring small.
-Free Play keeps the Lab available at any time.
+Tap **Call mate** or press **C**. A related adult with the same body plan
+answers when available. Once **Mate** appears, tap it and stay close for
+0.7 seconds. For asexual reproduction, select **Bud alone** when starting a
+new Discovery world or **Budding** in the Free Play Creator. **Bud** then
+takes 0.55 seconds and needs no partner. **C** greets other swimmers in this mode.
+
+**An offspring has arrived!** announces a saved visit. The Creator opens
+automatically. Watch the cells divide and your inherited body emerge, or tap
+to edit immediately. A paired child inherits the other parent's glow and
+both parental hashes. A bud records one parent. **Hatch** continues play as
+your customized youngster. **Return to world** keeps the parent and the visit,
+discarding any draft edits. Select **Evolution Lab** to try again.
+
+In Discovery, **Hatch** shows upgrade costs and available EP. Each added
+part costs its listed price, including each member of a mirrored pair.
+A more expensive skin costs the difference. Reshaping and recoloring
+are free. Free Play edits cost no EP and its regular Lab is always available.
+
+### Wildlife and gentle chases
+
+Look for jellies, shelled grazers, tentacled scouts, sea stars and orange
+Ember darts. A world's seed determines which visitors you meet as you travel.
+In Balanced and Darwinian worlds, a predator can give chase. In Free Play
+Sanctuary, enable **Chases** to try this. Swim away at ordinary speed or change
+depth. Only one pursues you at a time. It breaks off after 3.6 seconds at most
+or one harmless bump, with at least ten seconds before another pursuit.
 
 **Music** switches on *First Waters*, a looping ambient score. The setting
 carries between the Lab and the world. Calls, replies and exchange chimes play
