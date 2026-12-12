@@ -34,6 +34,14 @@ var belly_clearance := 0.0
 var has_legs := false
 var stride_scale := 1.0
 var gait_phase := 0.0
+# Without legs, the taper behind the torso is the tail.
+const LEGLESS_TAIL_START := 0.68
+const TAIL_MAX_SWAY := 0.20
+const TAIL_PHASE_SPAN := 3.455752 # Match the skin shader.
+var _tail_start := 1.0
+var _tail_amplitude := 0.0
+var _tail_span := 0.0
+var _tail_mounts: Array[Dictionary] = []
 var remote_previous := Vector3.ZERO
 
 var active_dna: CreatureDNA = null
@@ -345,6 +353,9 @@ func _rebuild_skeleton_and_parts() -> void:
 			skeleton.remove_child(child)
 			child.queue_free()
 	moving_parts.clear()
+	_tail_mounts.clear()
+	_tail_amplitude = 0.0
+	var last_leg := -1.0
 	skeleton.clear_bones()
 
 	var seg_count := clampi(active_dna.spine_segment_count, CreatureDNA.MIN_SPINE_SEGMENTS, CreatureDNA.MAX_SPINE_SEGMENTS)
@@ -416,6 +427,11 @@ func _rebuild_skeleton_and_parts() -> void:
 		# Primitive UVs span 0..1 on every mesh. Size them in body units so
 		# a small ankle doesn't squeeze a whole torso's worth of scales onto it.
 		var mount_uv := uv if p.has("surface_t") else surface_coordinates(_sample_spine_center(b_t) + snapped_pos)
+		if not preview_mode:
+			if pid_str == "limb":
+				last_leg = maxf(last_leg, mount_uv.x)
+			else:
+				_tail_mounts.append({"node": part_node, "station": mount_uv.x, "rest": snapped_pos})
 		var girth := maxf(0.1, TAU * _sample_torso_radii(0.45).x)
 		for child in part_node.get_children():
 			var mesh_part := child as MeshInstance3D
@@ -459,6 +475,42 @@ func _rebuild_skeleton_and_parts() -> void:
 			# Keep the socket collider spherical while the visual part stretches.
 			pick.position = snapped_pos
 			attachment.add_child(pick)
+	_tail_start = 1.0 if preview_mode else (last_leg if last_leg >= 0.0 else LEGLESS_TAIL_START)
+	_tail_span = absf(_sample_spine_center(1.0).z - _sample_spine_center(_tail_start).z)
+	torso_mesh.extra_cull_margin = 0.0 if preview_mode else TAIL_MAX_SWAY
+	var torso_skin := torso_mesh.get_surface_override_material(0) as ShaderMaterial
+	if torso_skin:
+		torso_skin.set_shader_parameter("tail_start", _tail_start)
+		torso_skin.set_shader_parameter("tail_amplitude", 0.0)
+
+
+func _tail_offset(station: float, phase: float, amplitude: float) -> float:
+	if station <= _tail_start:
+		return 0.0
+	var u := clampf((station - _tail_start) / maxf(0.001, 1.0 - _tail_start), 0.0, 1.0)
+	return amplitude * smoothstep(0.0, 1.0, u) * sin(phase - TAIL_PHASE_SPAN * u)
+
+
+func _animate_tail(delta: float, effort: float, swimming: bool) -> void:
+	if preview_mode or _tail_span <= 0.001:
+		return
+	var target := minf(TAIL_MAX_SWAY, _tail_span * 0.30) * effort * (1.0 if swimming else 0.58)
+	var amplitude := move_toward(_tail_amplitude, target, delta * 0.6)
+	if amplitude == 0.0 and _tail_amplitude == 0.0:
+		return
+	_tail_amplitude = amplitude
+	var torso_skin := torso_mesh.get_surface_override_material(0) as ShaderMaterial
+	if torso_skin:
+		torso_skin.set_shader_parameter("tail_phase", gait_phase)
+		torso_skin.set_shader_parameter("tail_amplitude", amplitude)
+	for mount in _tail_mounts:
+		var station: float = mount.station
+		if station <= _tail_start:
+			continue
+		var node: Node3D = mount.node
+		var parent := node.get_parent_node_3d()
+		var offset := _tail_offset(station, gait_phase, amplitude)
+		node.position = (mount.rest as Vector3) + parent.global_basis.inverse() * (skeleton.global_basis.x * offset)
 
 
 func _make_limb_segment(p_from: Vector3, p_to: Vector3, radius: float, mat: Material) -> MeshInstance3D:
@@ -584,7 +636,9 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		# Ground-aware articulated tetrapod limb: skin-matched hip collar -> femur -> knee -> tibia -> ankle -> planted webbed foot
 		var reach_y: float = clampf(hip_height / maxf(0.35, part_scale), 0.18, 1.85)
 		var p_hip := Vector3(0.0, 0.0, 0.0)
-		var p_knee := Vector3(0.21 * side, -reach_y * 0.38, 0.03)
+		# Shape the rest knee without moving the foot. The live gait uses these joints.
+		var bend := CreatureDNA.limb_knee_bend(p)
+		var p_knee := Vector3(0.21 * side, -reach_y * 0.38, 0.03 + 0.16 * bend)
 		var p_ankle := Vector3(0.26 * side, -reach_y + 0.045, 0.07)
 		var p_foot := Vector3(0.27 * side, -reach_y + 0.032, 0.11)
 
@@ -1000,6 +1054,7 @@ func animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
 	if braced:
 		body_y -= 0.035
 	skeleton.position.y = lerpf(skeleton.position.y, body_y * body_size, response)
+	_animate_tail(delta, effort, swimming)
 	for part in moving_parts:
 		var node: Node3D = part.node
 		var phase: float = gait_phase + part.offset

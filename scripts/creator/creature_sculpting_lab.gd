@@ -3,6 +3,9 @@ extends Node3D
 ## Edits CreatureDNA live, places mirrored parts on the torso surface,
 ## displays deterministic trade-off telemetry, and exports .luca.json, Base64, and PNG Cards.
 
+# Normalized torso width; release band prevents flicker during a drag.
+const CENTERLINE_ENTER := 0.12
+const CENTERLINE_EXIT := 0.17
 const PREVIEW_RULES := preload("res://resources/ecology/sanctuary_diversity.tres")
 
 @onready var turntable: Node3D = $StudioStage/Turntable
@@ -26,6 +29,10 @@ var _tap_kind := ""
 var _inspecting_placement := false
 var _transform_panel := VBoxContainer.new()
 var _transform_rows := VBoxContainer.new()
+var _transform_heading := Button.new()
+var _knee_row := HBoxContainer.new()
+var _knee_slider := HSlider.new()
+var _knee_value := Label.new()
 var _axis_sliders: Array[HSlider] = []
 var _box := preload("res://scripts/creator/part_transform_box.gd").new()
 var _gesture := ""
@@ -43,6 +50,9 @@ var _turn_basis := Basis.IDENTITY
 var _turn_start := 0.0
 var _turn_center := Vector2.ZERO
 var _edit_backup: Array = []
+var _edit_selection_backup: Array[int] = []
+var _centerline_partner: Dictionary = {}
+var _centerline_partner_index := -1
 var _changed_by_drag := false
 var _under_box := -1
 var touch_navigation := preload("res://scripts/core/touch_navigation.gd").new()
@@ -800,10 +810,14 @@ func _end_drag(canceled := false) -> void:
 		_apply_and_refresh("Drag a spine dot to bend. Pull the gold arrow to change its thickness.")
 	elif canceled and _changed_by_drag and not _edit_backup.is_empty():
 		working_dna.parts = _edit_backup
+		_selection.assign(_edit_selection_backup)
 		_apply_and_refresh("Part edit canceled.")
 	elif _gesture in ["resize", "rotate"] and _changed_by_drag:
 		_apply_and_refresh("Drag an arrow to stretch or sweep the gold dial around the center dot.")
 	_edit_backup = []
+	_edit_selection_backup.clear()
+	_centerline_partner.clear()
+	_centerline_partner_index = -1
 	_changed_by_drag = false
 	_under_box = -1
 	_gesture = ""
@@ -868,27 +882,70 @@ func place_surface(kind: String, point: Vector3) -> void:
 	if _editing < 0 and not WorldSaveManager.part_available(kind, working_dna):
 		return
 	var uv := rig.surface_coordinates(point)
+	var was_centered := _editing >= 0 and _selection.size() == 1 and _is_centered(working_dna.parts[_editing])
+	var centered := absf(cos(uv.y)) <= (CENTERLINE_EXIT if was_centered else CENTERLINE_ENTER)
+	if centered:
+		uv.y = PI * 0.5 if sin(uv.y) >= 0.0 else -PI * 0.5
 	if _editing < 0:
 		var group := _next_placement_id()
 		_selection.clear()
-		var count := 2 if symmetry_check.button_pressed and absf(cos(uv.y)) > 0.015 else 1
+		var count := 2 if symmetry_check.button_pressed and not centered else 1
 		for i in range(count):
 			_selection.append(working_dna.parts.size())
 			working_dna.parts.append({"part_id": kind, "placement": group,
 				"scale": _part_scale_slider.value, "color_hex": _part_tint})
-	if _editing >= 0 and _selection.size() == 2 and not working_dna.parts[_editing].has("surface_t"):
-		var group := _next_placement_id()
-		for index in _selection:
-			working_dna.parts[index].placement = group
+	else:
+		if centered and _selection.size() == 2:
+			_collapse_centerline_pair()
+		elif was_centered and not centered and symmetry_check.button_pressed:
+			_expand_centerline_pair()
+		if _selection.size() == 2 and not working_dna.parts[_editing].has("surface_t"):
+			var group := _next_placement_id()
+			for index in _selection:
+				working_dna.parts[index].placement = group
 	for i in range(_selection.size()):
 		var part: Dictionary = working_dna.parts[_selection[i]]
 		part.surface_t = uv.x
 		part.surface_angle = uv.y if i == 0 else PI - uv.y
-		part.side = 1 if cos(part.surface_angle) >= 0.0 else -1
+		part.side = 0 if centered else (1 if cos(part.surface_angle) >= 0.0 else -1)
 	_tap_kind = ""
-	var result := "Linked pair" if _selection.size() == 2 else "Single part"
+	var result := "Centered single" if centered else ("Linked pair" if _selection.size() == 2 else "Single part")
+	var hint := "Drag away from the centerline to release it." if centered else "Grab an arrow to stretch or the gold dial to twist."
 	_inspecting_placement = true
-	_apply_and_refresh("%s · %s. Grab an arrow to stretch or the gold dial to twist." % [CreatureDNA.PART_CATALOG[kind].name, result])
+	_apply_and_refresh("%s · %s. %s" % [CreatureDNA.PART_CATALOG[kind].name, result, hint])
+
+
+func _is_centered(part: Dictionary) -> bool:
+	return part.has("surface_t") and absf(cos(float(part.get("surface_angle", 0.0)))) <= 0.00001
+
+
+func _collapse_centerline_pair() -> void:
+	var partner_index := _selection[1]
+	_centerline_partner = working_dna.parts[partner_index].duplicate(true)
+	_centerline_partner_index = partner_index
+	working_dna.parts.remove_at(partner_index)
+	if partner_index < _editing:
+		_editing -= 1
+	_selection.assign([_editing])
+
+
+func _expand_centerline_pair() -> void:
+	var primary: Dictionary = working_dna.parts[_editing]
+	var partner := _centerline_partner.duplicate(true) if not _centerline_partner.is_empty() else primary.duplicate(true)
+	if _centerline_partner.is_empty():
+		var rotation: Array = primary.get("rot_deg", [0.0, 0.0, 0.0])
+		partner.rot_deg = [rotation[0], -float(rotation[1]), -float(rotation[2])]
+	var group: int = primary.get("placement", 0)
+	if group <= 0:
+		group = _next_placement_id()
+		primary.placement = group
+	partner.placement = group
+	var index := _editing + 1 if _centerline_partner_index < 0 else _centerline_partner_index
+	working_dna.parts.insert(index, partner)
+	if index <= _editing:
+		_editing += 1
+	_selection.assign([_editing, index])
+
 
 func _inspect_option(kind: String) -> void:
 	if kind != "":
@@ -943,14 +1000,15 @@ func _metabolic_multiplier() -> float:
 func _build_part_transform_controls(right: VBoxContainer) -> void:
 	right.add_child(_transform_panel)
 	right.move_child(_transform_panel, palette.details.get_index() + 1)
-	var heading := Button.new()
-	heading.text = "Stretch & rotate"
-	heading.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	heading.toggle_mode = true
-	_transform_panel.add_child(heading)
+	_transform_heading.name = "PartShapeOptions"
+	_transform_heading.text = "Stretch & rotate"
+	_transform_heading.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_transform_heading.toggle_mode = true
+	_transform_heading.custom_minimum_size.y = 40
+	_transform_panel.add_child(_transform_heading)
 	_transform_panel.add_child(_transform_rows)
 	_transform_rows.hide()
-	heading.toggled.connect(_transform_rows.set_visible)
+	_transform_heading.toggled.connect(_transform_rows.set_visible)
 	for i in range(6):
 		var rotation_axis := i >= 3
 		var row := HBoxContainer.new()
@@ -973,8 +1031,28 @@ func _build_part_transform_controls(right: VBoxContainer) -> void:
 		row.add_child(readout)
 		_axis_sliders.append(slider)
 		slider.value_changed.connect(_edit_part_axis.bind(i))
+	_transform_rows.add_child(_knee_row)
+	_transform_rows.move_child(_knee_row, 3)
+	_knee_row.custom_minimum_size.y = 40
+	var knee_label := Label.new()
+	knee_label.text = "Knee bend"
+	knee_label.custom_minimum_size.x = 78
+	_knee_row.add_child(knee_label)
+	_knee_slider.name = "KneeBend"
+	_knee_slider.accessibility_name = "Knee bend"
+	_knee_slider.tooltip_text = "Shift the knee forward or back. Center uses the original shape."
+	_knee_slider.min_value = -1.0
+	_knee_slider.max_value = 1.0
+	_knee_slider.step = 0.05
+	_knee_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_knee_row.add_child(_knee_slider)
+	_knee_value.custom_minimum_size.x = 53
+	_knee_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_knee_row.add_child(_knee_value)
+	_knee_slider.value_changed.connect(_edit_knee_bend)
+	_knee_row.hide()
 	var reset := Button.new()
-	reset.text = "Reset stretch & rotation"
+	reset.text = "Reset shape & rotation"
 	reset.pressed.connect(_reset_part_transform)
 	_transform_rows.add_child(reset)
 	_transform_panel.hide()
@@ -988,13 +1066,38 @@ func _sync_transform_controls() -> void:
 	if not placed:
 		return
 	var part: Dictionary = working_dna.parts[_selection[0]]
+	var is_limb: bool = part.part_id == "limb"
+	_transform_heading.text = "Shape limb & rotate" if is_limb else "Stretch & rotate"
+	_knee_row.visible = is_limb
+	var bend := CreatureDNA.limb_knee_bend(part)
+	_knee_slider.set_value_no_signal(bend)
+	_knee_value.text = "%.0f%%" % (bend * 100.0)
 	var stretch := CreatureDNA.part_stretch(part)
 	var angles: Array = part.get("rot_deg", [0.0, 0.0, 0.0])
 	for i in range(6):
 		var value := stretch[i % 3] if i < 3 else float(angles[i % 3])
 		var slider := _axis_sliders[i]
+		if i < 3:
+			var caption := slider.get_parent().get_child(0) as Label
+			caption.text = ["Width", "Reach", "Depth"][i] if is_limb else ["Stretch X", "Stretch Y", "Stretch Z"][i]
+			slider.accessibility_name = caption.text
 		slider.set_value_no_signal(value)
 		(slider.get_parent().get_child(2) as Label).text = ("%.2f×" if i < 3 else "%.0f°") % value
+
+
+func _edit_knee_bend(value: float) -> void:
+	if not _inspecting_placement or _selection.is_empty():
+		return
+	_hold_framing = true
+	for index in _selection:
+		var part: Dictionary = working_dna.parts[index]
+		if part.part_id != "limb":
+			continue
+		if is_zero_approx(value):
+			part.erase("knee_bend")
+		else:
+			part.knee_bend = value
+	_apply_and_refresh("Shaped limb knee.")
 
 
 func _edit_part_axis(value: float, control: int) -> void:
@@ -1020,8 +1123,9 @@ func _reset_part_transform() -> void:
 	for index in _selection:
 		var part: Dictionary = working_dna.parts[index]
 		part.erase("stretch")
+		part.erase("knee_bend")
 		part.rot_deg = [0.0, 0.0, 0.0]
-	_apply_and_refresh("Reset part stretch and rotation.")
+	_apply_and_refresh("Reset part shape and rotation.")
 
 
 func _frame_preview() -> void:
@@ -1135,6 +1239,7 @@ func _begin_box_edit(point: Vector2) -> void:
 	var camera := $StudioCamera as Camera3D
 	var mount := _part_mount(_editing)
 	_edit_backup = working_dna.parts.duplicate(true)
+	_edit_selection_backup.assign(_selection)
 	_armed_part_id = working_dna.parts[_editing].part_id
 	_grab_offset = camera.unproject_position(mount.global_position) - point
 	_box_axes = _box.screen_axes(mount, camera)

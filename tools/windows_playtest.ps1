@@ -144,8 +144,12 @@ Open LUCA.exe; no Godot editor is required.
 To try the new world steering, right-click in the world. W/S move forward/back,
 A/D strafe, and diagonals work. Press Esc or right-click again to switch back.
 
-New in this candidate: open Habitat Sandbox from the lobby to compare the
-same body plans in open water and on a sheltered reef without changing saves.
+Playtest focus:
+- In Creature Creator, drag a part near the centerline to snap it as a single.
+- Select a leg and open Shape limb & rotate to adjust Knee bend.
+- In motion, the rear of the body sways behind the last leg or torso taper.
+- Early Ocean food pods now clear terrain and outcrop surfaces at spawn.
+- Habitat Sandbox is still available from the lobby and does not affect saves.
 Changelog and QA: https://github.com/scorputer/3DGame/blob/$sha/docs/DEVELOPMENT_JOURNAL.md
 
 Native headless startup is required; hosted rendered evidence is advisory.
