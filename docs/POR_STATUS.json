@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "asOf": "2026-12-11T23:28:00-08:00",
+  "milestones": [
+    {
+      "id": "foundation",
+      "state": "verified",
+      "actual": "2026-12-09",
+      "forecast": null,
+      "summary": "Gameplay integration and the deterministic scaffold merged Dec 5; the detailed divergent-branch audit was recorded Dec 9.",
+      "evidence": [
+        [
+          "Gameplay integration",
+          "/pull/8"
+        ],
+        [
+          "Scaffold and original plan",
+          "/pull/9"
+        ],
+        [
+          "Branch audit",
+          "/blob/main/docs/DEVELOPMENT_JOURNAL.md"
+        ]
+      ]
+    },
+    {
+      "id": "systems",
+      "state": "verified",
+      "actual": "2026-12-06",
+      "forecast": null,
+      "summary": "Environment and living systems connected to the shared simulation, with full exact-main QA.",
+      "evidence": [
+        [
+          "Verified module QA",
+          "/actions/runs/47683168906"
+        ],
+        [
+          "Optional Habitat Sandbox follow-on",
+          "/pull/19"
+        ]
+      ]
+    },
+    {
+      "id": "timeline",
+      "state": "verified",
+      "actual": "2026-12-07",
+      "forecast": null,
+      "summary": "Societies, civilizations and exploration use state-driven rules in the optional Genesis Timeline.",
+      "evidence": [
+        [
+          "Timeline integration",
+          "/pull/13"
+        ],
+        [
+          "Stall explanations follow-on",
+          "/pull/14"
+        ]
+      ]
+    },
+    {
+      "id": "stabilize",
+      "state": "active",
+      "actual": null,
+      "forecast": null,
+      "summary": "Replay and simulated landscape touch have passed. Broader persistence, bounded performance, and device smoke checks are not all signed off.",
+      "evidence": [
+        [
+          "Mobile regression",
+          "/actions/runs/48728612847"
+        ],
+        [
+          "Latest verified predator-model regression",
+          "/actions/runs/48940309746"
+        ]
+      ]
+    },
+    {
+      "id": "release",
+      "state": "planned",
+      "actual": null,
+      "forecast": null,
+      "summary": "A standalone Windows playtest exists; it is not the December 31 milestone candidate. The final package still needs fresh QA and a changelog.",
+      "evidence": [
+        [
+          "Current Windows playtest evidence",
+          "/actions/runs/48725627375"
+        ],
+        [
+          "Release criteria",
+          "/blob/main/docs/ROADMAP.md#acceptance"
+        ]
+      ]
+    }
+  ]
+}
