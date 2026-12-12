@@ -18,6 +18,9 @@ var _yaw := 0.0
 var _ray: PhysicsRayQueryParameters3D
 var _best_distance := INF
 var _stalled := 0.0
+var _detour: Array[Vector3] = []
+var _replanned := false
+const TerrainRoute := preload("res://scripts/creature/terrain_route.gd")
 @onready var rig := get_parent() as CreatureRig
 
 
@@ -26,6 +29,7 @@ func _ready() -> void:
 
 
 func cancel_trip() -> void:
+	_detour.clear()
 	_ray = null
 	destination = Vector3.INF
 
@@ -128,6 +132,8 @@ func _pick_ground() -> void:
 		GameEventBus.world_toast.emit("Choose a point on the shore or seabed.")
 		return
 	destination = hit.position
+	_detour = TerrainRoute.new().plan(rig, destination)
+	_replanned = false
 	_best_distance = INF
 	_stalled = 0.0
 	GameEventBus.world_toast.emit("Moving · Right-click to redirect · WASD or left-drag to take over · Esc to cancel")
@@ -138,7 +144,12 @@ func course(delta: float, speed: float, flow: Vector3) -> Vector3:
 		_pick_ground()
 	if not destination.is_finite():
 		return Vector3.ZERO
-	var offset := (destination - rig.global_position).slide(Vector3.UP)
+	while not _detour.is_empty() and (_detour[0] - rig.global_position).slide(Vector3.UP).length() < 0.27 * rig.body_size:
+		_detour.pop_front()
+		_best_distance = INF
+		_stalled = 0.0
+	var waypoint := destination if _detour.is_empty() else _detour[0]
+	var offset := (waypoint - rig.global_position).slide(Vector3.UP)
 	var distance := offset.length()
 	if distance <= maxf(0.035, 0.14 * rig.body_size):
 		cancel_trip()
@@ -149,6 +160,13 @@ func course(delta: float, speed: float, flow: Vector3) -> Vector3:
 		_stalled = 0.0
 	else:
 		_stalled += delta
+		if _stalled > 1.4 and not _replanned:
+			_replanned = true
+			var alternative := TerrainRoute.new().plan(rig, destination)
+			if not alternative.is_empty():
+				_detour = alternative
+				_best_distance = INF
+				_stalled = 0.0
 		if _stalled > 4.0:
 			cancel_trip()
 			GameEventBus.world_toast.emit("Path blocked · Right-click a closer point or steer around the obstacle.")
@@ -183,6 +201,11 @@ func _draw() -> void:
 		draw_polyline(bracket, MINT, 2.2, true)
 	if not destination.is_finite():
 		return
+	for waypoint in _detour:
+		if not rig.camera.is_position_behind(waypoint):
+			var pixel := rig.camera.unproject_position(waypoint)
+			draw_circle(pixel, 5, INK, true, -1, true)
+			draw_circle(pixel, 3, GOLD, true, -1, true)
 	var safe := get_viewport_rect().grow(-24).grow_individual(0, -124, 0, -48)
 	if not safe.has_area():
 		return

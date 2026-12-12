@@ -14,6 +14,15 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Social Call, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
 
+## Try a body plan
+
+Open the free Creature Lab from the lobby. Under **Try a body plan**, pick **Tide snail**, **Octopus**, **Moon jelly** or **Sea star**. Switch between drafts freely during this Lab visit. **Return to my creature** restores your original draft. Save the design you want to keep before leaving. The examples stay out of Discovery to preserve lineage costs and unlocks.
+
+- **Preview swim** animates the draft. Touch the creature to pause and sculpt.
+- Open **Shells** and try a spiral, dome, mosaic, conch, scallop or limpet cap. Compare armor, thrust and energy use. Choose **Defense** for smaller plates and spines.
+- **Tentacles** has six flexible options, including a sucker-lined arm and a cluster of fine trails. Drag one onto the body. Mirror pairs share an edit.
+- **Sea star** starts with five rays. Adjust the two sliders for 3–9 arms and reach. Attach parts on the center or on an arm. **Moon jelly** uses a pulsing bell. These two radial plans use surface controls in place of spine handles.
+
 ## Early Ocean
 
 Choose **Early Ocean** in the lobby and press **Play or Resume Discovery (Solo)**.
@@ -29,8 +38,9 @@ WASD or a one-finger drag steers. Desktop controls work in both habitats.
   seabed or shore** to travel to the gold marker. Right-click again to redirect.
   The creature keeps its swimming depth and slows on approach. Orders limit
   the current to half of swim speed so even a hatchling can make headway.
-  Full drift resumes on arrival. If a rock blocks the direct route, choose a
-  point beside it.
+  Full drift resumes on arrival. The creature looks for a short detour on
+  either side of a rock. If both sides are blocked, it stops and stays
+  selected. Right-click a closer waypoint to guide it through tighter spaces.
 - **WASD or left-drag** takes over while keeping the creature selected.
   **Esc** or a click on empty ground cancels the order and clears selection.
 - **Right-click with nothing selected** to steer from behind the creature.

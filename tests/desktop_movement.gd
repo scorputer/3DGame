@@ -263,9 +263,27 @@ func _test_pointer(rig: CreatureRig, center: Vector2, cancel: InputEventAction) 
 	_right_click(rig.camera.unproject_position(beyond))
 	await _ticks(2)
 	checks.assert_true(pointer.destination.distance_to(beyond) < 0.02, "The order is beyond the test barrier")
-	await _ticks(310)
-	checks.assert_true(not pointer.destination.is_finite() and rig.position.x < wall.position.x and pointer.selected,
-		"Collision stops a blocked order and leaves the creature ready to redirect")
+	checks.assert_true(pointer._detour.size() == 2, "Order anticipates both corners of the barrier")
+	var excursion := 0.0
+	for step in range(500):
+		excursion = maxf(excursion, absf(rig.position.z - wall.position.z))
+		if not pointer.destination.is_finite():
+			break
+		await _ticks(1)
+	await _ticks(45)
+	print("Detour clearance ", excursion, " end ", rig.position, " target ", beyond)
+	checks.assert_true(not pointer.destination.is_finite() and pointer.selected and excursion > 3.0 and rig.position.distance_to(beyond) < 0.24,
+		"Travel rounds the barrier and arrives at the original point")
+	box.size.z = 50.0
+	rig.rotation.y = 0.0
+	await _ticks(4)
+	var unreachable := beyond - Vector3(3.5, 0, 0)
+	_right_click(rig.camera.unproject_position(unreachable))
+	await _ticks(3)
+	checks.assert_true(pointer.destination.distance_to(unreachable) < 0.04, "Order behind an impassable barrier is accepted")
+	await _ticks(340)
+	checks.assert_true(not pointer.destination.is_finite() and rig.position.x > wall.position.x and pointer.selected,
+		"An impassable barrier stops the order and leaves the creature selected")
 	get_viewport().push_input(cancel, true)
 	wall.queue_free()
 

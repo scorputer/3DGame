@@ -122,6 +122,13 @@ Invoke-Godot $editor $source @('--headless','--path',$source,'--log-file',$movem
 if (-not (Select-String -LiteralPath (Join-Path $evidence 'desktop-movement.stdout.log') -Pattern '=== DESKTOP MOVEMENT: [1-9]\d* passed, 0 failed ===' -Quiet)) {
     throw 'Missing successful desktop movement summary'
 }
+$partsLog = Join-Path $evidence 'body-plans.engine.log'
+Invoke-Godot $editor $source @('--headless','--path',$source,'--log-file',$partsLog,
+    '--fixed-fps','60','res://tests/body_plans.tscn') 180 'body-plans'
+[void](Read-EngineLog 'body-plans')
+if (-not (Select-String -LiteralPath (Join-Path $evidence 'body-plans.stdout.log') -Pattern '=== BODY PLANS: [1-9]\d* passed, 0 failed ===' -Quiet)) {
+    throw 'Missing successful body plan summary'
+}
 $exportLog = Join-Path $evidence 'export.engine.log'
 $target = Join-Path $stage 'LUCA.exe'
 Invoke-Godot $editor $source @('--headless','--verbose','--path',$source,'--log-file',$exportLog,
@@ -156,8 +163,20 @@ With nothing selected, right-click for rear-view steering. Turn the mouse
 and hold left to move. W/S move forward/back and A/D strafe.
 Press Esc or right-click again to release the cursor.
 
-New in this candidate: open Habitat Sandbox from the lobby to compare the
-same body plans in open water and on a sheltered reef without changing saves.
+Try the new creatures
+- Open 3D Creature Sculpting Lab from the lobby for all 42 parts.
+- Choose Octopus, Moon jelly, Sea star or Tide snail on the right.
+- Use Preview swim to watch the motion. Stop to edit and drag parts.
+- In Sea star, change arm count and reach above the example grid.
+- Return to my creature restores your draft during this Lab visit.
+- Orders check both sides of nearby rocks. Redirect if there is no clear path.
+
+Other controls
+- In Creature Creator, drag a part near the centerline to snap it as a single.
+- Select a leg and open Shape limb & rotate to adjust Knee bend.
+- In motion, the rear of the body sways behind the last leg or torso taper.
+- Early Ocean food pods now clear terrain and outcrop surfaces at spawn.
+- Habitat Sandbox is still available from the lobby and does not affect saves.
 Changelog and QA: https://github.com/scorputer/3DGame/blob/$sha/docs/DEVELOPMENT_JOURNAL.md
 
 Native headless startup is required; hosted rendered evidence is advisory.
@@ -260,6 +279,18 @@ function Invoke-RenderedLobby([string]$Executable, [string]$Folder) {
 
 $renderSummary = Invoke-RenderedLobby (Join-Path $smokeDir 'LUCA.exe') $smokeDir
 
+# Capture the real part tiles and editable examples on the Windows runner.
+# As with the lobby, this is advisory when the hosted graphics driver fails.
+try {
+    $env:LUCA_QA_OUTPUT = $evidence
+    $tilesLog = Join-Path $evidence 'part-portraits.engine.log'
+    Invoke-Godot $editor $source @('--path',$source,'--log-file',$tilesLog,
+        '--rendering-method','gl_compatibility','--audio-driver','Dummy',
+        '--fixed-fps','60','res://tools/visual_creator_qa.tscn','--','--parts-only') 120 'part-portraits'
+    [void](Read-EngineLog 'part-portraits')
+} catch {
+    Write-Warning "Advisory part portrait capture failed. $($_.Exception.Message)"
+}
 $checksum = "$archive.sha256"
 $zipHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $checksum -Value "$zipHash  $name.zip"

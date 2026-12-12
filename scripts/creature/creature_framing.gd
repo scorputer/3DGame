@@ -11,9 +11,10 @@ var _result := Vector3.ZERO
 func rebuild(rig: CreatureRig) -> void:
 	samples.clear()
 	_last_distance = -1.0
+	var sectors := rig.active_dna.arm_count * 4 if rig.active_dna.body_plan == "star" else 8
 	for ring in range(17):
-		for sector in range(8):
-			samples.append(rig.surface_point(ring / 16.0, TAU * sector / 8.0))
+		for sector in range(sectors):
+			samples.append(rig.surface_point(ring / 16.0, TAU * sector / sectors))
 	for socket in rig.skeleton.get_children():
 		if not socket is BoneAttachment3D and not socket.has_meta("surface_part"):
 			continue

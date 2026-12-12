@@ -21,6 +21,39 @@ const PART_CATALOG := {
 	"siphon": {"sprint_atp": 0.35, "name": "Resonance Siphon", "cost": 12, "thrust": 2.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 24.0, "drag": 0.01},
 	"eye": {"sprint_atp": 0.15, "name": "Compound Eye", "cost": 8, "thrust": 0.0, "grip": 0.0, "armor": -2.0, "bite": 4.0, "social": 8.0, "drag": 0.01},
 	"plate": {"sprint_atp": 0.65, "name": "Dorsal Ridge Plate", "cost": 14, "thrust": -4.0, "grip": 0.0, "armor": 18.0, "bite": 8.0, "social": -3.0, "drag": 0.08},
+	"veil_fin": {"rig_kind": "fin", "sprint_atp": 0.45, "name": "Pleated Veil Fin", "cost": 13, "thrust": 12.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 9.0, "drag": -0.06},
+	"web_leg": {"rig_kind": "limb", "sprint_atp": 0.9, "name": "Webbed Foot", "cost": 17, "thrust": 13.0, "grip": 15.0, "armor": 1.0, "bite": 0.0, "social": 0.0, "drag": 0.04},
+	"stilt_leg": {"rig_kind": "limb", "sprint_atp": 1.2, "name": "Reef Strider", "cost": 19, "thrust": 1.0, "grip": 29.0, "armor": 2.0, "bite": 0.0, "social": 0.0, "drag": 0.07},
+	"stalk_eye": {"rig_kind": "sensor", "sprint_atp": 0.22, "name": "Turquoise Stalk Eye", "cost": 10, "thrust": 0.0, "grip": 0.0, "armor": -1.0, "bite": 2.0, "social": 14.0, "drag": 0.02},
+	"feelers": {"rig_kind": "sensor", "sprint_atp": 0.12, "name": "Swept Feelers", "cost": 7, "thrust": 0.0, "grip": 1.0, "armor": 0.0, "bite": 1.0, "social": 10.0, "drag": 0.01},
+	"lure": {"rig_kind": "sensor", "sprint_atp": 0.5, "name": "Lantern Lure", "cost": 16, "thrust": -1.0, "grip": 0.0, "armor": 0.0, "bite": 4.0, "social": 22.0, "drag": 0.04},
+	"beak": {"rig_kind": "mouth", "sprint_atp": 0.78, "name": "Hooked Beak", "cost": 18, "thrust": -1.0, "grip": 0.0, "armor": 1.0, "bite": 30.0, "social": -4.0, "drag": 0.04, "diet": {"spores": 0.28, "tissue": 1.0}},
+	"sucker": {"rig_kind": "mouth", "sprint_atp": 0.36, "name": "Suction Disc", "cost": 12, "thrust": 0.0, "grip": 5.0, "armor": 0.0, "bite": 8.0, "social": 2.0, "drag": 0.03, "diet": {"spores": 0.8, "tissue": 0.74}},
+	"grazer": {"rig_kind": "mouth", "sprint_atp": 0.24, "name": "Bristle Grazer", "cost": 9, "thrust": 0.0, "grip": 3.0, "armor": 0.0, "bite": 3.0, "social": 4.0, "drag": 0.02, "diet": {"spores": 0.98, "tissue": 0.32}},
+	"proboscis": {"rig_kind": "mouth", "sprint_atp": 0.33, "name": "Reef Proboscis", "cost": 13, "thrust": 0.0, "grip": 0.0, "armor": 0.0, "bite": 11.0, "social": 3.0, "drag": -0.01, "diet": {"spores": 0.88, "tissue": 0.62}},
+	"shell": {"rig_kind": "shell", "sprint_atp": 1.1, "name": "Arched Carapace", "cost": 22, "thrust": -7.0, "grip": 2.0, "armor": 32.0, "bite": 0.0, "social": 0.0, "drag": 0.15},
+	"quills": {"rig_kind": "guard", "sprint_atp": 0.45, "name": "Crown of Quills", "cost": 11, "thrust": -2.0, "grip": 0.0, "armor": 12.0, "bite": 6.0, "social": -2.0, "drag": 0.04},
+	"scute": {"rig_kind": "guard", "sprint_atp": 0.55, "name": "Overlapping Scutes", "cost": 16, "thrust": -2.0, "grip": 2.0, "armor": 20.0, "bite": 0.0, "social": 0.0, "drag": 0.05},
+	"horns": {"rig_kind": "guard", "sprint_atp": 0.74, "name": "Crescent Horns", "cost": 17, "thrust": -3.0, "grip": 0.0, "armor": 11.0, "bite": 16.0, "social": -4.0, "drag": 0.06},
+	"ruff": {"rig_kind": "guard", "sprint_atp": 0.52, "name": "Warning Frill", "cost": 12, "thrust": -1.0, "grip": 0.0, "armor": 8.0, "bite": 0.0, "social": 14.0, "drag": 0.07},
+	"fork_tail": {"rig_kind": "tail", "sprint_atp": 0.68, "name": "Forked Fluke", "cost": 16, "thrust": 21.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 0.0, "drag": -0.02},
+	"fan_tail": {"rig_kind": "tail", "sprint_atp": 0.55, "name": "Sunburst Tail", "cost": 13, "thrust": 14.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 9.0, "drag": 0.01},
+	"whip_tail": {"rig_kind": "tail", "sprint_atp": 0.28, "name": "Whip Tail", "cost": 9, "thrust": 8.0, "grip": 1.0, "armor": 1.0, "bite": 3.0, "social": 0.0, "drag": -0.03},
+	"leaf_tail": {"rig_kind": "tail", "sprint_atp": 0.42, "name": "Leaf Rudder", "cost": 12, "thrust": 11.0, "grip": 0.0, "armor": 3.0, "bite": 0.0, "social": 4.0, "drag": -0.05},
+	"club_tail": {"rig_kind": "tail", "sprint_atp": 0.95, "name": "Knobbed Tail", "cost": 18, "thrust": 4.0, "grip": 0.0, "armor": 19.0, "bite": 7.0, "social": 0.0, "drag": 0.09},
+	"streamers": {"rig_kind": "tail", "sprint_atp": 0.44, "name": "Swallowtail Streamers", "cost": 14, "thrust": 9.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 17.0, "drag": 0.02},
+	"octo_arm": {"rig_kind": "tentacle", "sprint_atp": 0.55, "name": "Sucker-lined Arm", "cost": 14, "thrust": 7.0, "grip": 8.0, "armor": 0.0, "bite": 9.0, "social": 2.0, "drag": 0.03},
+	"jelly_trail": {"rig_kind": "tentacle", "sprint_atp": 0.24, "name": "Jellyfish Filaments", "cost": 10, "thrust": 4.0, "grip": 0.0, "armor": 1.0, "bite": 0.0, "social": 12.0, "drag": 0.04},
+	"coil_arm": {"rig_kind": "tentacle", "sprint_atp": 0.63, "name": "Spiral Grasper", "cost": 16, "thrust": 3.0, "grip": 12.0, "armor": 1.0, "bite": 12.0, "social": 0.0, "drag": 0.05},
+	"ribbon_arm": {"rig_kind": "tentacle", "sprint_atp": 0.42, "name": "Rippling Ribbon", "cost": 12, "thrust": 12.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 7.0, "drag": 0.01},
+	"club_arm": {"rig_kind": "tentacle", "sprint_atp": 0.74, "name": "Paddle-tipped Arm", "cost": 15, "thrust": 15.0, "grip": 3.0, "armor": 0.0, "bite": 5.0, "social": 0.0, "drag": 0.05},
+	"plume_arm": {"rig_kind": "tentacle", "sprint_atp": 0.35, "name": "Feathered Tendril", "cost": 11, "thrust": 6.0, "grip": 0.0, "armor": 0.0, "bite": 0.0, "social": 15.0, "drag": 0.04},
+	"boss": {"rig_kind": "guard", "sprint_atp": 0.5, "name": "Knobbed Buckler", "cost": 12, "thrust": -2.0, "grip": 3.0, "armor": 15.0, "bite": 1.0, "social": 0.0, "drag": 0.035},
+	"spiral_shell": {"rig_kind": "shell", "sprint_atp": 0.85, "name": "Coiled Nautilus", "cost": 20, "thrust": -4.0, "grip": 1.0, "armor": 24.0, "bite": 0.0, "social": 3.0, "drag": 0.11},
+	"bivalve": {"rig_kind": "shell", "sprint_atp": 0.6, "name": "Scallop Valves", "cost": 16, "thrust": -2.0, "grip": 2.0, "armor": 20.0, "bite": 0.0, "social": 2.0, "drag": 0.08},
+	"conch": {"rig_kind": "shell", "sprint_atp": 0.9, "name": "Spired Conch", "cost": 21, "thrust": -5.0, "grip": 0.0, "armor": 26.0, "bite": 3.0, "social": 1.0, "drag": 0.13},
+	"limpet": {"rig_kind": "shell", "sprint_atp": 0.45, "name": "Limpet Cap", "cost": 13, "thrust": -1.0, "grip": 7.0, "armor": 15.0, "bite": 0.0, "social": 0.0, "drag": 0.04},
+	"turtle": {"rig_kind": "shell", "sprint_atp": 1.3, "name": "Mosaic Shell", "cost": 26, "thrust": -6.0, "grip": 3.0, "armor": 36.0, "bite": 0.0, "social": 0.0, "drag": 0.17},
 }
 
 const SKIN_CATALOG := {
@@ -65,6 +98,9 @@ const SKIN_CATALOG := {
 @export var parent_hashes: PackedStringArray = PackedStringArray()
 
 @export_group("Morphology")
+@export var body_plan := "spine"
+@export_range(3, 9) var arm_count := 5
+@export_range(0.25, 1.25) var arm_reach := 0.8
 @export_range(2, 24) var spine_segment_count: int = 4
 @export_range(0.5, 2.5) var spine_length_scale: float = 1.0
 @export_range(-0.45, 0.45) var spine_arch: float = 0.0
@@ -266,6 +302,19 @@ static func part_stretch(part: Dictionary) -> Vector3:
 	return result
 
 
+static func rig_kind(kind: String) -> String:
+	return PART_CATALOG.get(kind, {}).get("rig_kind", kind)
+
+
+static func limb_knee_bend(part: Dictionary) -> float:
+	if rig_kind(part.get("part_id", "")) != "limb":
+		return 0.0
+	var raw: Variant = part.get("knee_bend", 0.0)
+	if not (raw is int or raw is float) or not is_finite(float(raw)):
+		return 0.0
+	return snappedf(clampf(float(raw), -1.0, 1.0), 0.01)
+
+
 func _canonical_parts() -> Array:
 	var norm: Array = []
 	for p in parts:
@@ -293,6 +342,9 @@ func _canonical_parts() -> Array:
 		var stretch := part_stretch(p)
 		if not stretch.is_equal_approx(Vector3.ONE):
 			norm.back()["stretch"] = [stretch.x, stretch.y, stretch.z]
+		var bend := limb_knee_bend(p)
+		if not is_zero_approx(bend):
+			norm.back()["knee_bend"] = bend
 		if p.has("surface_t"):
 			norm.back()["surface_t"] = snappedf(clampf(float(p.surface_t), 0.0, 1.0), 0.00001)
 			norm.back()["surface_angle"] = snappedf(float(p.get("surface_angle", 0.0)), 0.00001)
@@ -318,6 +370,12 @@ func to_canonical_dict() -> Dictionary:
 		"parts": _canonical_parts(),
 	}
 
+	# Keep legacy genome hashes stable for the default body plan.
+	if body_plan in ["star", "bell"]:
+		result.body_plan = body_plan
+		if body_plan == "star":
+			result.arm_count = clampi(arm_count, 3, 9)
+			result.arm_reach = snappedf(clampf(arm_reach, 0.25, 1.25), 0.01)
 	# Keep existing hashes for creatures with a neutral spine.
 	var offsets := []
 	var bent := false
@@ -350,6 +408,10 @@ func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary) -> CreatureDNA:
 	var dna := CreatureDNA.new()
 	dna.dna_version = int(d.get("dna_version", DNA_VERSION))
+	if d.get("body_plan") in ["star", "bell"]:
+		dna.body_plan = d.body_plan
+		dna.arm_count = clampi(int(d.get("arm_count", 5)), 3, 9)
+		dna.arm_reach = clampf(float(d.get("arm_reach", 0.8)), 0.25, 1.25)
 	dna.lineage_id = str(d.get("lineage_id", ""))
 	dna.species_name = str(d.get("species_name", "Imported Organism"))
 	dna.creator_id = str(d.get("creator_id", "unknown"))

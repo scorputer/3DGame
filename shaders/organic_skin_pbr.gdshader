@@ -90,6 +90,34 @@ uniform vec2 skin_uv_scale = vec2(1.0);
 uniform vec2 skin_uv_origin = vec2(0.0);
 uniform bool torso_surface = true;
 
+// Torso UV.y follows head (0) to tail (1).
+uniform float tail_start = 1.0;
+uniform float tail_phase = 0.0;
+uniform float tail_amplitude = 0.0;
+
+// Flexible attachments use their own arc parameter, independent of skin UVs.
+uniform vec3 flex_motion = vec3(0.0);
+uniform bool sucker_rows = false;
+uniform bool light_threads = false;
+
+void vertex() {
+	if (flex_motion.y > 0.0) {
+		float u = UV2.x;
+		float phase = flex_motion.x - 5.1 * u + UV2.y * 4.5;
+		float weight = u * u * (2.0 - u);
+		VERTEX.x += weight * (flex_motion.y * sin(phase) + flex_motion.z);
+		VERTEX.y += weight * flex_motion.y * 0.56 * cos(phase + 0.5);
+	}
+
+	if (torso_surface && tail_amplitude > 0.0 && UV.y > tail_start) {
+		float span = max(0.001, 1.0 - tail_start);
+		float u = clamp((UV.y - tail_start) / span, 0.0, 1.0);
+		float wave = tail_phase - 3.455752 * u;
+		float envelope = smoothstep(0.0, 1.0, u);
+		VERTEX.x += tail_amplitude * envelope * sin(wave);
+	}
+}
+
 void fragment() {
 	vec2 skin_uv = skin_uv_origin + UV * skin_uv_scale;
 	// Pole-safe fade eliminates starburst UV pinching at snout (UV.y~0) and tail tip (UV.y~1)
@@ -162,6 +190,15 @@ void fragment() {
 		emis = biolum_color * (fresnel * biolum_strength * 0.30 * pulse);
 	}
 
+	if (sucker_rows) {
+		vec2 c = vec2((abs(UV.x - 0.25) - 0.09) * 12.0, fract(UV.y * 12.0) - 0.5);
+		float lip = 1.0 - smoothstep(0.055, 0.14, abs(length(c) - 0.25));
+		col = mix(col, vec3(1.0, 0.72, 0.46), lip);
+	}
+	if (light_threads) {
+		float bead = pow(0.5 + 0.5 * sin(62.0 * UV.y), 6.0);
+		emis += biolum_color * (0.45 + 1.6 * bead);
+	}
 	ALBEDO = col;
 	NORMAL_MAP = n_map;
 	NORMAL_MAP_DEPTH = normal_depth;
