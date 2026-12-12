@@ -34,7 +34,6 @@ func _process(_delta: float) -> void:
 		lab.examples.choose(SPECIES[index])
 		lab.turntable.rotation = Vector3.ZERO
 		lab.swim_button.button_pressed = true
-		$CreatureSculptingLab/StudioStage/Pedestal.hide()
 		caption.text = SPECIES[index]
 	if tick == 18 and (lab.working_dna.species_name != SPECIES[index] or lab.rig.gait_phase <= 0.0):
 		push_error("Preview did not animate " + SPECIES[index])

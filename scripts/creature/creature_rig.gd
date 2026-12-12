@@ -309,6 +309,7 @@ static func skin_material(dna: CreatureDNA) -> ShaderMaterial:
 	var freq := 0.065 if dna.skin_archetype == "scales" else (0.04 if dna.skin_archetype == "chitin" else 0.05)
 	var bump := 9.0 if dna.skin_archetype == "chitin" else (7.0 if dna.skin_archetype == "scales" else 4.0)
 
+	sm.set_shader_parameter("disc_skin", dna.body_plan == "star")
 	sm.set_shader_parameter("skin_mode", int(skin_def.get("skin_mode", 1)))
 	sm.set_shader_parameter("base_color", Color(dna.base_color_hex))
 	sm.set_shader_parameter("scale_highlight", Color(dna.highlight_color_hex))

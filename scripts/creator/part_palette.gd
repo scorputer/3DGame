@@ -102,6 +102,9 @@ func _portrait(rig: CreatureRig, kind: String) -> Texture2D:
 	var direction := Vector3(0.45, 1.9, 0.4) if CreatureDNA.rig_kind(kind) == "fin" else Vector3(1.1, 0.8, 1.5)
 	if CreatureDNA.rig_kind(kind) in ["tail", "tentacle"]:
 		direction = Vector3(0.44, 2.6, 0.6)
+	if kind == "spiral_shell":
+		direction = Vector3(1.8, -0.27, 0.18)
+		camera.size *= 0.86
 	camera.position = bounds.get_center() + direction
 	camera.look_at(bounds.get_center())
 	var env := Environment.new()

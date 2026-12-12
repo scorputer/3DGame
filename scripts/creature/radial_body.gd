@@ -10,7 +10,7 @@ static func radius(dna: CreatureDNA, angle: float) -> float:
 
 static func _height(dna: CreatureDNA, r: float) -> float:
 	if dna.body_plan == "bell":
-		return 0.89 - 0.45 * r
+		return 0.89 - 0.67 * r * r / dna.body_girth_scale
 	var tip := (0.37 + dna.arm_reach) * dna.body_girth_scale
 	return 0.21 - 0.065 * pow(r / tip, 2)
 

@@ -89,6 +89,8 @@ vec3 normal_from_height_chitin(vec2 p) {
 uniform vec2 skin_uv_scale = vec2(1.0);
 uniform vec2 skin_uv_origin = vec2(0.0);
 uniform bool torso_surface = true;
+uniform bool disc_skin = false;
+varying vec2 disc_uv;
 
 // Torso UV.y follows head (0) to tail (1).
 uniform float tail_start = 1.0;
@@ -101,6 +103,7 @@ uniform bool sucker_rows = false;
 uniform bool light_threads = false;
 
 void vertex() {
+	disc_uv = VERTEX.xz * 0.34;
 	if (flex_motion.y > 0.0) {
 		float u = UV2.x;
 		float phase = flex_motion.x - 5.1 * u + UV2.y * 4.5;
@@ -123,6 +126,12 @@ void fragment() {
 	// Pole-safe fade eliminates starburst UV pinching at snout (UV.y~0) and tail tip (UV.y~1)
 	float pole_mask = torso_surface ? smoothstep(0.01, 0.09, UV.y) * smoothstep(0.99, 0.91, UV.y) : 1.0;
 
+	// Project in the resting disc plane so the scales keep their size
+	// along every ray, including where two arms meet at the disc.
+	if (disc_skin && torso_surface) {
+		skin_uv = disc_uv;
+		pole_mask = 1.0;
+	}
 	vec2 uv_noise = skin_uv * 2.5;
 	float micro_noise = texture(albedo_noise_tex, uv_noise).r;
 	float r_noise = texture(roughness_noise_tex, uv_noise).r;

@@ -217,22 +217,59 @@ func _mouth(id: String) -> void:
 			_oval(Vector3(0,0,0.518), Vector3(0.067,0.067,0.02),_color(DARK))
 
 
+# The shell grows from the center to its lip in one expanding whorl. The
+# surface tracks the growth lines so the markings turn with the shell.
+func _nautilus() -> void:
+	const ROWS := 156
+	const SIDES := 32
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ivory := Color("#deb06e")
+	var ochre := Color("#85342b")
+	for i in range(ROWS + 1):
+		var u := float(i) / ROWS
+		var angle := -2.43 + (u - 1.0) * TAU * 2.08
+		var growth := exp(2.4 * (u - 1.0))
+		var radius := 0.317 * growth
+		var radial := Vector3(0, cos(angle), sin(angle))
+		var center := Vector3(0, 0, 0.286) + radial * radius
+		var lip := smoothstep(0.976, 1.0, u)
+		for j in range(SIDES + 1):
+			var v := TAU * j / SIDES
+			var wave := 2.0 * PI * (24.0 * u + 0.22 * cos(v))
+			var ridge := 1.0 + 0.018 * cos(wave) + 0.08 * lip
+			var rim := radial * cos(v) * radius * 0.556 + Vector3.RIGHT * sin(v) * 0.241 * pow(growth, 0.74)
+			var band := smoothstep(0.24, 0.85, sin(wave))
+			var seam := pow(maxf(0, -cos(v)), 4)
+			var pigment := ivory.lerp(ochre, maxf(band, seam)).lerp(Color("#f3c790"), lip)
+			surface.set_color(pigment)
+			surface.add_vertex(center + rim * ridge)
+			if i > 0 and j > 0:
+				var b := i * (SIDES + 1) + j
+				var a := b - SIDES - 1
+				for index in [a-1, a, b-1, a, b, b-1]:
+					surface.add_index(index)
+	surface.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.43
+	_add(surface.commit(), Vector3.ZERO, mat)
+	_oval(Vector3(0, 0, 0.286), Vector3(0.056,0.045,0.045), _color(ochre))
+	# Recess the dark mouth a little inside the flared outer edge.
+	var opening := _oval(Vector3(0,-0.23,0.086),Vector3(0.241,0.177,0.037),_color(Color("#402331")))
+	opening.rotation.x = -2.43
+
+
 func _guard(id: String) -> void:
-	var enamel := _color(BONE)
-	var accent := _color(CORAL)
+	var enamel := _color(Color("#dbac77"))
+	var accent := _color(Color("#a84537"))
 	match id:
 		"boss":
 			_ring(0.037, 0.157, 0.051, skin)
 			_oval(Vector3(0,0,0.075), Vector3(0.135,0.135,0.15), enamel)
 		"spiral_shell":
-			_oval(Vector3(0,0,0.12),Vector3(0.32,0.32,0.16),skin)
-			for i in range(34):
-				var t := i / 33.0
-				var a := t * 10.8
-				var r := 0.034 + 0.30 * t
-				var lobe := _oval(Vector3(r * cos(a),r * sin(a),0.34 - t * 0.128),Vector3(0.061 + 0.109*t,0.047 + 0.12*t,0.08 + 0.14*t),accent if i % 4 == 0 else enamel)
-				lobe.rotation.z = a
-			_oval(Vector3(-0.20,-0.326,0.265),Vector3(0.14,0.086,0.109),_color(DARK))
+			_nautilus()
 		"turtle":
 			_oval(Vector3(0,0,0.024),Vector3(0.48,0.59,0.22),skin)
 			for i in range(8):

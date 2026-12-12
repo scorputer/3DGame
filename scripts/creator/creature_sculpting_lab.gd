@@ -104,11 +104,6 @@ func _ready() -> void:
 	# The Lab routes each touch once, after deciding who owns it.
 	touch_navigation.set_process_input(false)
 	rig.preview_mode = true
-	var ped := get_node_or_null("StudioStage/Pedestal") as MeshInstance3D
-	if ped:
-		ped.material_override = PBRTextureFactory.make_pbr_standard_material(
-			"lab_pedestal", Color("#111b24"), Color("#243442"), 0.05, 0.55, 0.85, 5.0
-		)
 	working_dna = DNAStorage.active_player_dna.duplicate(true) if DNAStorage.active_player_dna else CreatureDNA.create_default()
 	WorldSaveManager.register_lineage(working_dna)
 	if WorldSaveManager.in_discovery():
@@ -213,6 +208,7 @@ func _ready() -> void:
 	$CanvasLayer.move_child(_box, 0)
 	_build_advanced_sculpt_controls()
 	_build_body_plans(right)
+	_orient_design()
 	$CanvasLayer.add_child(_spine)
 	$CanvasLayer.move_child(_spine, 0)
 	set_joint_handles_visible(false)
@@ -271,7 +267,6 @@ func _sync_plan() -> void:
 	var star := working_dna.body_plan == "star"
 	_star_controls.visible = star and palette.category == "" and not _inspecting_placement
 	_torso_button.visible = working_dna.body_plan == "spine"
-	$StudioStage/Pedestal.visible = working_dna.body_plan != "bell"
 	if examples:
 		examples.visible = palette.category == "" and not _inspecting_placement and not _spine.visible
 	_arm_count.set_value_no_signal(working_dna.arm_count)
@@ -297,6 +292,19 @@ func _load_example(dna: CreatureDNA) -> void:
 	status_label.text = "Draft restored." if examples.current == "" else "Edit this creature or choose Return to my creature."
 
 
+func _orient_design() -> void:
+	var yaw: float = $StudioCamera.rotation.y
+	turntable.rotation = Vector3.ZERO
+	if working_dna.body_plan == "star":
+		# Tilt the disc toward the camera about its own horizontal axis.
+		turntable.rotation = Vector3(1.05, yaw, 0)
+	elif working_dna.body_plan == "spine":
+		for part in working_dna.parts:
+			if part.part_id in ["octo_arm", "spiral_shell"]:
+				turntable.rotation.y = yaw - 1.29
+				break
+
+
 func _load_design(dna: CreatureDNA) -> void:
 	_selection.clear()
 	_inspecting_placement = false
@@ -313,7 +321,7 @@ func _load_design(dna: CreatureDNA) -> void:
 	joints_slider.set_value_no_signal(dna.spine_segment_count)
 	girth_slider.set_value_no_signal(dna.body_girth_scale)
 	skin_option.select(CreatureDNA.SKIN_CATALOG.keys().find(dna.skin_archetype))
-	turntable.rotation = Vector3(0.72, -0.4, 0) if dna.body_plan == "star" else Vector3.ZERO
+	_orient_design()
 	_sync_plan()
 	_apply_and_refresh("Loaded " + dna.species_name)
 
@@ -841,7 +849,7 @@ func _input(event: InputEvent) -> void:
 					_gesture = "orbit"
 				if _gesture == "orbit":
 					turntable.rotate_y(event.relative.x * 0.012)
-					turntable.rotation.x = clampf(turntable.rotation.x + event.relative.y * 0.008, -0.75, 0.75)
+					turntable.rotation.x = clampf(turntable.rotation.x + event.relative.y * 0.008, -1.24, 1.24)
 				elif not touch_navigation._over_ui(event.position):
 					_update_box_drag(event.position)
 			get_viewport().set_input_as_handled()
