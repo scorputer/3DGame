@@ -115,6 +115,13 @@ try {
 $importLog = Join-Path $evidence 'import.engine.log'
 Invoke-Godot $editor $source @('--headless','--verbose','--path',$source,'--log-file',$importLog,'--import') 240 'import'
 [void](Read-EngineLog 'import')
+$movementLog = Join-Path $evidence 'desktop-movement.engine.log'
+Invoke-Godot $editor $source @('--headless','--path',$source,'--log-file',$movementLog,
+    '--fixed-fps','60','res://tests/desktop_movement.tscn') 180 'desktop-movement'
+[void](Read-EngineLog 'desktop-movement')
+if (-not (Select-String -LiteralPath (Join-Path $evidence 'desktop-movement.stdout.log') -Pattern '=== DESKTOP MOVEMENT: [1-9]\d* passed, 0 failed ===' -Quiet)) {
+    throw 'Missing successful desktop movement summary'
+}
 $exportLog = Join-Path $evidence 'export.engine.log'
 $target = Join-Path $stage 'LUCA.exe'
 Invoke-Godot $editor $source @('--headless','--verbose','--path',$source,'--log-file',$exportLog,
@@ -141,8 +148,13 @@ Build type: unsigned test build; not a GitHub Release.
 
 Extract this whole folder before running. Keep LUCA.pck beside LUCA.exe.
 Open LUCA.exe; no Godot editor is required.
-To try the new world steering, right-click in the world. W/S move forward/back,
-A/D strafe, and diagonals work. Press Esc or right-click again to switch back.
+In Early Ocean or Devonian Shore, left-drag to move and release to coast.
+Left-click your creature to see mint brackets. Right-click the shore or
+seabed to travel to the gold marker. Right-click again to redirect.
+WASD or left-drag takes over. Press Esc to cancel and deselect.
+With nothing selected, right-click for rear-view steering. Turn the mouse
+and hold left to move. W/S move forward/back and A/D strafe.
+Press Esc or right-click again to release the cursor.
 
 New in this candidate: open Habitat Sandbox from the lobby to compare the
 same body plans in open water and on a sheltered reef without changing saves.

@@ -22,11 +22,22 @@ original habitat. The Lab preview also uses the selected starting habitat.
 Choose **Devonian Shore** for the amphibious terrain.
 
 The hatchling starts in a current that leads through a small feeding patch.
-WASD or a one-finger drag steers. On desktop, **right-click in the world**
-to enter mouse steering with a rear camera. Move the mouse to turn, use
-**W/S** to move forward/backward and **A/D** to strafe. Keys combine, so
-**W+D** swims diagonally. **Esc** or another right-click restores the regular
-camera and keyboard controls. Mouse wheel zoom still works in either mode.
+WASD or a one-finger drag steers. Desktop controls work in both habitats.
+
+- **Left-drag** in the world to move. Release to coast.
+- **Left-click your creature** to show mint brackets, then **right-click the
+  seabed or shore** to travel to the gold marker. Right-click again to redirect.
+  The creature keeps its swimming depth and slows on approach. Orders limit
+  the current to half of swim speed so even a hatchling can make headway.
+  Full drift resumes on arrival. If a rock blocks the direct route, choose a
+  point beside it.
+- **WASD or left-drag** takes over while keeping the creature selected.
+  **Esc** or a click on empty ground cancels the order and clears selection.
+- **Right-click with nothing selected** to steer from behind the creature.
+  Move the mouse to turn and hold the left button to travel. **W/S** moves
+  forward/backward and **A/D** strafes. Keys combine for diagonal movement.
+  **Esc** or another right-click releases the cursor. Scroll to zoom.
+
 Hold **R** or **V**, or the on-screen arrows,
 to rise or descend. Collecting food increases physical size, swimming speed and
 resistance to drift. **Save World** stores growth and depth along with position
