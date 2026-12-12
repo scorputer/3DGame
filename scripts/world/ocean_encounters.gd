@@ -20,7 +20,7 @@ func update(delta: float, entities: Node3D, player: CreatureRig, records: Dictio
 			animals.append(node)
 	var rules := WorldSaveManager.active_ruleset
 	if rules and rules.allow_predatory_extraction and not rules.zero_punishment_sandbox:
-		_find_prey(animals, player)
+		_find_prey(animals)
 	var newborn_sites := PackedVector3Array()
 	for animal in animals:
 		if not animal.ready_to_breed():
@@ -62,9 +62,9 @@ func update(delta: float, entities: Node3D, player: CreatureRig, records: Dictio
 				newborn_sites.append(_birth(animal, mate, entities, records))
 
 
-func _find_prey(animals: Array[AICreatureAgent], player: CreatureRig) -> void:
+func _find_prey(animals: Array[AICreatureAgent]) -> void:
 	for hunter in animals:
-		if hunter.role != "predator" or hunter.hunt_rest > 0.0 or hunter.stun_timer > 0.0:
+		if hunter.role != "predator" or hunter.visitor_style >= 0 or is_instance_valid(hunter.chasing_player) or hunter.hunt_rest > 0.0 or hunter.stun_timer > 0.0:
 			continue
 		var best := SIGHT
 		var target: Node3D
@@ -75,8 +75,6 @@ func _find_prey(animals: Array[AICreatureAgent], player: CreatureRig) -> void:
 			if distance < best and hunter.perceives(prey.position + Vector3.UP * prey.ocean_size, SIGHT, prey):
 				target = prey
 				best = distance
-		if hunter.position.distance_to(player.position) < best and hunter.perceives(player.position + Vector3.UP * player.body_size, SIGHT, player):
-			target = player
 		hunter.wild_target = target
 		if target is AICreatureAgent and (not is_instance_valid(target.wild_target) or target.position.distance_to(hunter.position) < target.position.distance_to(target.wild_target.position)):
 			target.wild_target = hunter

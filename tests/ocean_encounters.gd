@@ -104,11 +104,11 @@ func _ecology() -> void:
 	hunter.position = _bed(-32, -30)
 	player.position = friend.position + Vector3(2.2, 0, 0)
 	await _ticks(28)
-	world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
-	world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
+	world.get_node("CanvasLayer/HudPanel/GreetButton").pressed.emit()
+	world.get_node("CanvasLayer/HudPanel/GreetButton").pressed.emit()
 	checks.assert_eq(int(friend.acquaintances.get("1", 0)), 1, "Repeated taps during the same greeting count once")
 	friend.social_bond_timer = 0
-	world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
+	world.get_node("CanvasLayer/HudPanel/GreetButton").pressed.emit()
 	friend.social_bond_timer = 0
 	await _ticks(2)
 	checks.assert_eq(friend.state, AICreatureAgent.AIState.GREET, "After two encounters the individual approaches a familiar player unprompted")

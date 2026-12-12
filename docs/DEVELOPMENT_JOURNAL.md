@@ -98,8 +98,39 @@ Local scaffold check: `godot --headless --path . --script tests/test_multiscale_
 - **Verified on hosted Windows:** the extracted EXE started headlessly with isolated saves; a separate Compatibility-rendered capture shows the ordinary lobby and Sandbox button. The default-renderer probe was not verified because the runner lacked a required Vulkan extension. Physical-device graphics, audio, and input feel remain unverified.
 - **Merged:** [PR #21](https://github.com/scorputer/3DGame/pull/21) passed [full regression](https://github.com/scorputer/3DGame/actions/runs/48728612847) for exact candidate `7b04df3` and merged as `397be27`. It adds touch checks at 640×360 and letterboxed 852×393 using shipping canvas scaling. The Sandbox checks passed 25/25 headless and 26/26 rendered. The simulated taps open from the lobby, flip the body-plan ranking in both directions, and return to the lobby. This is test-only and does not alter the Windows build or verify a physical Android device.
 
+## 2026-12-11 — Mouse travel playtest
+
+- Left-drag to move in the world or hold left for thrust in rear view. Left-click the local creature to select it, then right-click a destination on the shore or seabed. A new order replaces the old one. Use WASD or left-drag to take over, or Esc to cancel and deselect.
+- A fresh hatchling was swept away from its upstream target in the first test. During an order, drift is capped at half the swimmer's speed. Manual controls and passive drift retain the original current. Orders keep depth and use direct travel. After four seconds without progress the creature stops trying, leaving the player free to choose a way around the obstacle.
+- Local Godot 4.7.2 headless checks passed 41/41 at both 1280×720 and 960×540, including terrain targeting, turning, manual takeover, camera changes, HUD input, a blocked path, and hatchling and adult arrival. The Windows packaging job now checks simulated desktop movement before export. Physical device feel still needs a playtest.
+- A separate shoreline camera sweep caught nearby animals compressing the spring arm until the torso left the viewport. The camera now ignores creatures, including newly streamed arrivals. Terrain collision remains active. The same sweep went from 13 lost selections in 120 trials to zero. Two additional automated checks now cover a swimmer crossing the camera and selecting the player behind it.
+
 ## 2026-12-12 — Predator pressure and creature playtest follow-up
 
 - **Verified:** [PR #23](https://github.com/scorputer/3DGame/pull/23) merged as `c9887ec`. [Exact-main regression](https://github.com/scorputer/3DGame/actions/runs/48940309746) passed, including 43 predator-pressure checks. With the same six-point budget, speed leads in open water while armor plus fictional venom leads in reef cover; mild threats can leave DNA unspent. Model only, with no playable predator encounter or save changes.
 - **Verified:** [PR #24](https://github.com/scorputer/3DGame/pull/24) merged as `7c7830b` after [full regression](https://github.com/scorputer/3DGame/actions/runs/48946168850). The Discovery Early Ocean fixture had 7/168 initial and 3/168 relocated food intersections before the fix, zero after. This does not establish that other object or camera clipping is fixed.
 - **Creator candidate:** [PR #25](https://github.com/scorputer/3DGame/pull/25) adds single centerline snapping, an optional knee-bend control, and visual tail motion behind the last leg or the rear torso of legless creatures. [First candidate QA](https://github.com/scorputer/3DGame/actions/runs/48946601447) passed 9 centerline, 34 editor gesture, and 33 motion checks. Fresh combined QA is required on top of #24 before merge or Windows delivery. No physical-device verification yet.
+
+## 2026-12-12 — Body plans and travel around rocks
+
+- Combined the Creator work and selected-creature navigation in one playtest. Free Play has 42 parts across seven grids plus Skin. Four editable drafts demonstrate shells, flexible appendages, radial arms and a bell. Preview swim freezes on input. Radial plans save their type, arm count and reach while ordinary spine designs retain their original serialization.
+- Right-click travel checks clearance at the current depth, compares short paths on both sides and can replan after a stall. Manual steering stays direct. Enclosed destinations and complex mazes may need another click.
+- The body-plan test scene covers draft switching, preview, radial placement and DNA round trips. The desktop tests include a successful detour and a wall too wide to pass. Visual QA captures every grid, the four example drafts and an animated turntable.
+
+## 2026-12-12 · First hatch
+
+Paired calls now seek a compatible member of the player's lineage. Asexual
+lineages can bud. Other species offer one-tap greetings, shared pigmentation
+and friendship. The birth banner leads directly to a skippable embryo
+sequence using the editable rig. The visit is saved before the celebration,
+and Hatch commits the new generation and any Discovery spending together.
+
+Seeded visitors appear near the starting area and in neighboring ocean patches.
+One predator at a time may briefly pursue the player. Swimming away, blocking
+its view or taking one harmless bump sends it away. Free Play Sanctuary has
+a Chases switch, off by default.
+
+Regression coverage includes ordinary Discovery and Free Play buttons, mate
+eligibility, interrupted courtship, skip and resume, inherited anatomy, stable
+growth transforms, single-spend accounting, and a normal-speed hatchling
+escape. The courtship and chase recordings exercise live game logic.

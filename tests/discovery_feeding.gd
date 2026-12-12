@@ -27,6 +27,8 @@ func _founder(label: String, mouth: String) -> CreatureDNA:
 
 
 func _run() -> void:
+	# With this seed animal_3 used to cross the paddler’s lane mid-lesson.
+	seed(182)
 	var slot := "Diet %d" % Time.get_ticks_usec()
 	var id := WorldSaveManager.create_world(slot, BALANCED, 71, true)
 	world = preload("res://scenes/world/biome_world.tscn").instantiate()
@@ -68,6 +70,11 @@ func _run() -> void:
 	player.move_speed = 1.0
 	player.global_position = Vector3(-20, -0.85, -2)
 	second.global_position = Vector3(-18, -0.85, 1)
+	# This measures three seconds of parallel swimming, so keep unrelated
+	# roamers outside the lane. The chase replay checks physical contact.
+	for other in get_tree().get_nodes_in_group("shore_animals"):
+		if other != second and not other.is_queued_for_deletion():
+			other.global_position = Vector3(8.0, 1.0, -16.0 + other.get_index())
 	# Give the shoal one continuous feeding run in deep water.
 	for food: Node3D in get_tree().get_nodes_in_group("nutrient_spores"):
 		food.global_position = Vector3(-18, -0.35, 28)

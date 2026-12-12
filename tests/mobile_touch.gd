@@ -121,7 +121,7 @@ func run() -> void:
 	var old_fov := cam.fov
 	get_viewport().push_input(magnitude, true)
 	check(cam.fov < old_fov, "Native magnification reaches the studio camera")
-	check(lab.palette.buttons.size() == 5, "Creator opens with five picture categories")
+	check(lab.palette.buttons.size() == 8, "Creator opens with seven part categories and Skin")
 	var skin_point: Vector2 = lab.palette.buttons["Skin"].get_global_rect().get_center()
 	touch(2, skin_point, true)
 	touch(2, skin_point, false)

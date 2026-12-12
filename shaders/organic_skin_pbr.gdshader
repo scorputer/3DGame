@@ -89,13 +89,29 @@ vec3 normal_from_height_chitin(vec2 p) {
 uniform vec2 skin_uv_scale = vec2(1.0);
 uniform vec2 skin_uv_origin = vec2(0.0);
 uniform bool torso_surface = true;
+uniform bool disc_skin = false;
+varying vec2 disc_uv;
 
 // Torso UV.y follows head (0) to tail (1).
 uniform float tail_start = 1.0;
 uniform float tail_phase = 0.0;
 uniform float tail_amplitude = 0.0;
 
+// Flexible attachments use their own arc parameter, independent of skin UVs.
+uniform vec3 flex_motion = vec3(0.0);
+uniform bool sucker_rows = false;
+uniform bool light_threads = false;
+
 void vertex() {
+	disc_uv = VERTEX.xz * 0.34;
+	if (flex_motion.y > 0.0) {
+		float u = UV2.x;
+		float phase = flex_motion.x - 5.1 * u + UV2.y * 4.5;
+		float weight = u * u * (2.0 - u);
+		VERTEX.x += weight * (flex_motion.y * sin(phase) + flex_motion.z);
+		VERTEX.y += weight * flex_motion.y * 0.56 * cos(phase + 0.5);
+	}
+
 	if (torso_surface && tail_amplitude > 0.0 && UV.y > tail_start) {
 		float span = max(0.001, 1.0 - tail_start);
 		float u = clamp((UV.y - tail_start) / span, 0.0, 1.0);
@@ -110,6 +126,12 @@ void fragment() {
 	// Pole-safe fade eliminates starburst UV pinching at snout (UV.y~0) and tail tip (UV.y~1)
 	float pole_mask = torso_surface ? smoothstep(0.01, 0.09, UV.y) * smoothstep(0.99, 0.91, UV.y) : 1.0;
 
+	// Project in the resting disc plane so the scales keep their size
+	// along every ray, including where two arms meet at the disc.
+	if (disc_skin && torso_surface) {
+		skin_uv = disc_uv;
+		pole_mask = 1.0;
+	}
 	vec2 uv_noise = skin_uv * 2.5;
 	float micro_noise = texture(albedo_noise_tex, uv_noise).r;
 	float r_noise = texture(roughness_noise_tex, uv_noise).r;
@@ -177,6 +199,15 @@ void fragment() {
 		emis = biolum_color * (fresnel * biolum_strength * 0.30 * pulse);
 	}
 
+	if (sucker_rows) {
+		vec2 c = vec2((abs(UV.x - 0.25) - 0.09) * 12.0, fract(UV.y * 12.0) - 0.5);
+		float lip = 1.0 - smoothstep(0.055, 0.14, abs(length(c) - 0.25));
+		col = mix(col, vec3(1.0, 0.72, 0.46), lip);
+	}
+	if (light_threads) {
+		float bead = pow(0.5 + 0.5 * sin(62.0 * UV.y), 6.0);
+		emis += biolum_color * (0.45 + 1.6 * bead);
+	}
 	ALBEDO = col;
 	NORMAL_MAP = n_map;
 	NORMAL_MAP_DEPTH = normal_depth;

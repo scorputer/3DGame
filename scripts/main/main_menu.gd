@@ -13,7 +13,13 @@ const PRESETS := [
 @onready var status_label: Label = $CenterContainer/PanelContainer/VBox/StatusLabel
 
 
+@onready var reproduction: OptionButton = $CenterContainer/PanelContainer/VBox/Reproduction
+
+
 func _ready() -> void:
+	reproduction.add_item("New lineage · Find a mate")
+	reproduction.add_item("New lineage · Bud alone (asexual)")
+	reproduction.selected = int(DNAStorage.active_player_dna.budding)
 	var habitat := $CenterContainer/PanelContainer/VBox/Habitat as OptionButton
 	habitat.add_item("Early Ocean · drifting hatchling")
 	habitat.add_item("Devonian Shore · amphibious sandbox")
@@ -46,6 +52,11 @@ func _on_discovery_pressed() -> void:
 	var saved := WorldSaveManager.load_player_state("peer_1")
 	if saved.get("dna") is Dictionary and not saved.dna.is_empty():
 		DNAStorage.active_player_dna = CreatureDNA.from_dict(saved.dna)
+	else:
+		var first := DNAStorage.active_player_dna.duplicate(true) as CreatureDNA
+		first.budding = reproduction.selected == 1
+		first.lineage_id = ""
+		DNAStorage.active_player_dna = first
 	WorldSaveManager.register_lineage(DNAStorage.active_player_dna)
 	if not saved.has("dna"):
 		saved["dna"] = DNAStorage.active_player_dna.to_dict()

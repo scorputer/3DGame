@@ -121,6 +121,19 @@ func _run_visual_controls_suite() -> void:
 		else:
 			_passed += 1
 	_save(get_viewport().get_texture().get_image(), "palette_categories.png")
+	for species in _lab.examples.buttons:
+		_lab.examples.choose(species)
+		await _wait_frames(3)
+		_save(get_viewport().get_texture().get_image(), "example_" + species.to_lower().replace(" ", "_") + ".png")
+	_lab.examples.choose("")
+	for category in _lab.palette.CATEGORIES:
+		_lab.palette.open_category(category)
+		await _wait_frames(3)
+		_save(get_viewport().get_texture().get_image(), "parts_" + category.to_lower() + ".png")
+	if "--parts-only" in OS.get_cmdline_user_args():
+		print("=== PART PORTRAITS: %d passed, %d failed ===" % [_passed, _failed])
+		get_tree().quit(int(_failed > 0))
+		return
 	_lab.palette.show_skins()
 	await _wait_frames(4)
 	_save(get_viewport().get_texture().get_image(), "skin_palette.png")
