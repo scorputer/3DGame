@@ -90,6 +90,21 @@ uniform vec2 skin_uv_scale = vec2(1.0);
 uniform vec2 skin_uv_origin = vec2(0.0);
 uniform bool torso_surface = true;
 
+// Torso UV.y follows head (0) to tail (1).
+uniform float tail_start = 1.0;
+uniform float tail_phase = 0.0;
+uniform float tail_amplitude = 0.0;
+
+void vertex() {
+	if (torso_surface && tail_amplitude > 0.0 && UV.y > tail_start) {
+		float span = max(0.001, 1.0 - tail_start);
+		float u = clamp((UV.y - tail_start) / span, 0.0, 1.0);
+		float wave = tail_phase - 3.455752 * u;
+		float envelope = smoothstep(0.0, 1.0, u);
+		VERTEX.x += tail_amplitude * envelope * sin(wave);
+	}
+}
+
 void fragment() {
 	vec2 skin_uv = skin_uv_origin + UV * skin_uv_scale;
 	// Pole-safe fade eliminates starburst UV pinching at snout (UV.y~0) and tail tip (UV.y~1)

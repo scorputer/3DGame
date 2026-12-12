@@ -266,6 +266,15 @@ static func part_stretch(part: Dictionary) -> Vector3:
 	return result
 
 
+static func limb_knee_bend(part: Dictionary) -> float:
+	if part.get("part_id", "") != "limb":
+		return 0.0
+	var raw: Variant = part.get("knee_bend", 0.0)
+	if not (raw is int or raw is float) or not is_finite(float(raw)):
+		return 0.0
+	return snappedf(clampf(float(raw), -1.0, 1.0), 0.01)
+
+
 func _canonical_parts() -> Array:
 	var norm: Array = []
 	for p in parts:
@@ -293,6 +302,9 @@ func _canonical_parts() -> Array:
 		var stretch := part_stretch(p)
 		if not stretch.is_equal_approx(Vector3.ONE):
 			norm.back()["stretch"] = [stretch.x, stretch.y, stretch.z]
+		var bend := limb_knee_bend(p)
+		if not is_zero_approx(bend):
+			norm.back()["knee_bend"] = bend
 		if p.has("surface_t"):
 			norm.back()["surface_t"] = snappedf(clampf(float(p.surface_t), 0.0, 1.0), 0.00001)
 			norm.back()["surface_angle"] = snappedf(float(p.get("surface_angle", 0.0)), 0.00001)

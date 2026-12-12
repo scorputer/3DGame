@@ -89,6 +89,10 @@ def main():
         "environment-module", [GODOT, "--headless", "--script", "tests/test_environment_module.gd"],
         output, env, r"=== ENVIRONMENT MODULE: [1-9]\d* passed, 0 failed ===",
     )
+    centerline_placement = run(
+        "centerline-placement", [GODOT, "--headless", "--script", "tests/test_centerline_placement.gd"],
+        output, env, r"=== CENTERLINE PLACEMENT: [1-9]\d* passed, 0 failed ===",
+    )
     predator_pressure = run(
         "predator-pressure", [GODOT, "--headless", "--script", "tests/test_predator_pressure_challenge.gd"],
         output, env, r"=== PREDATOR PRESSURE: [1-9]\d* passed, 0 failed ===",
@@ -180,7 +184,7 @@ def main():
                     f"res://tests/{scene}.tscn"],
             output, env, rf"=== {marker}: [1-9]\d* passed, 0 failed ===",
         ))
-    passed = all((units, simulation, environment, habitat_competition, predator_pressure, living_systems, society, timeline, timeline_lobby, habitat_sandbox_lobby,
+    passed = all((units, centerline_placement, simulation, environment, habitat_competition, predator_pressure, living_systems, society, timeline, timeline_lobby, habitat_sandbox_lobby,
                   startup, touch, desktop_movement, motion, encounter, discovery,
                   lobby, gestures, feeding, ocean, *extra_gates))
     rendered_timeline = run(
