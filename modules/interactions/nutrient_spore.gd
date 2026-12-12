@@ -5,7 +5,13 @@ extends Area3D
 @export var ep_value: int = 8
 @export var respawn_bounds: float = 24.0
 
+# Extra query bit on ocean terrain and outcrops; their normal gameplay bit stays enabled.
+const OCEAN_SURFACE_LAYER := 1 << 8
+const MESH_RADIUS := 0.29
+const MESH_BOB := 0.18
+
 var ocean_patch := false
+var _needs_clearance := false
 var patch_seed := 0
 var _home := Vector3.ZERO
 var _next_bite := 0.0
@@ -21,6 +27,7 @@ func _ready() -> void:
 	add_to_group("nutrient_spores")
 	_home = position
 	if ocean_patch:
+		_needs_clearance = true
 		var bites: Dictionary = WorldSaveManager.active_world_meta.get("ocean_food", {})
 		if bites.has(str(patch_seed)):
 			_shift_patch(int(bites[str(patch_seed)]))
@@ -88,14 +95,37 @@ func _ready() -> void:
 	col.shape = s
 	add_child(col)
 	body_entered.connect(_on_body_entered)
+	set_physics_process(ocean_patch)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	_next_bite = maxf(0.0, _next_bite - delta)
 	if _mesh:
-		_mesh.position.y = sin(_t * 2.8) * 0.18
+		_mesh.position.y = sin(_t * 2.8) * MESH_BOB
 		_mesh.rotate_y(delta * 1.4)
+
+
+func _physics_process(_delta: float) -> void:
+	if not _needs_clearance:
+		set_physics_process(false)
+		return
+	_needs_clearance = false
+	set_physics_process(false)
+	# The tiles and their static shapes are registered by the first physics update.
+	# Clearance only moves overlapped patches, keeping their deterministic X/Z and bite identity.
+	var point := global_position
+	var radius := MESH_RADIUS * scale.x
+	var clearance := (MESH_RADIUS + MESH_BOB) * scale.y + 0.01
+	var y := point.y
+	var space := get_world_3d().direct_space_state
+	for offset: Vector3 in [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+		var sample := point + offset * radius
+		var query := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 2.5, sample - Vector3.UP * clearance, OCEAN_SURFACE_LAYER)
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			y = maxf(y, (hit.position as Vector3).y + clearance)
+	global_position.y = y
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -135,3 +165,5 @@ func _shift_patch(count: int) -> void:
 	var p := _home + Vector3(rng.randf_range(-1.8, 1.8), 0, rng.randf_range(-1.8, 1.8))
 	position = p
 	global_position.y = OceanWater.bed(global_position.x, global_position.z, int(WorldSaveManager.active_world_meta.seed)) + 0.43
+	_needs_clearance = true
+	set_physics_process(true)
