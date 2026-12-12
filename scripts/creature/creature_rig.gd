@@ -18,6 +18,9 @@ var water_stroke := 0.0
 
 const TouchNavigation := preload("res://scripts/core/touch_navigation.gd")
 var touch_navigation: TouchNavigation
+const WorldPointer := preload("res://scripts/creature/world_pointer.gd")
+var pointer: WorldPointer
+var _mouse_forward := false
 const MOUSE_STEER_SENSITIVITY := 0.006
 var mouse_steering := false
 var _mouse_heading := 0.0
@@ -76,6 +79,8 @@ func _ready() -> void:
 	if camera:
 		camera.current = (not preview_mode and not driven_by_agent) and is_multiplayer_authority()
 		if not preview_mode and not driven_by_agent and is_multiplayer_authority():
+			pointer = WorldPointer.new()
+			add_child(pointer)
 			touch_navigation = TouchNavigation.new()
 			touch_navigation.walking = true
 			camera.add_child(touch_navigation)
@@ -815,24 +820,43 @@ func find_nearest_spine_bone(local_pos: Vector3) -> int:
 
 
 func _input(event: InputEvent) -> void:
-	if preview_mode or driven_by_agent or not is_multiplayer_authority():
+	if not pointer or not is_multiplayer_authority() or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if event is InputEventScreenTouch and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if mouse_steering and event.pressed:
+	if event is InputEventScreenTouch and event.pressed:
+		_clear_mouse()
+		return
+	if event.is_action_pressed("ui_cancel") and (mouse_steering or pointer.selected or pointer.has_press()):
+		_clear_mouse()
+		GameEventBus.world_toast.emit(WorldPointer.HELP)
+		get_viewport().set_input_as_handled()
+		return
+	if event is not InputEventMouse or not camera.current:
+		return
+	if event is InputEventMouseButton and event.pressed and not mouse_steering and _over_movement_ui(event.position):
+		return
+	if mouse_steering:
+		if event is InputEventMouseMotion:
+			var dx: float = event.screen_relative.x if event.screen_relative != Vector2.ZERO else event.relative.x
+			_mouse_heading = wrapf(_mouse_heading - dx * MOUSE_STEER_SENSITIVITY, -PI, PI)
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_mouse_forward = event.pressed and not event.canceled
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_set_mouse_steering(false)
-		return
-	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			if not mouse_steering and _over_movement_ui(event.position):
-				return
-			_set_mouse_steering(not mouse_steering)
-			get_viewport().set_input_as_handled()
-	elif mouse_steering and event.is_action_pressed("ui_cancel"):
-		_set_mouse_steering(false)
-		get_viewport().set_input_as_handled()
-	elif mouse_steering and event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
-		_mouse_heading = wrapf(_mouse_heading - event.screen_relative.x * MOUSE_STEER_SENSITIVITY, -PI, PI)
-		get_viewport().set_input_as_handled()
+			GameEventBus.world_toast.emit(WorldPointer.HELP)
+		else:
+			return
+	elif not pointer.handle_mouse(event):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			pointer.reset()
+			_set_mouse_steering(true)
+		else:
+			return
+	get_viewport().set_input_as_handled()
+
+
+func _clear_mouse() -> void:
+	pointer.reset()
+	_set_mouse_steering(false)
 
 
 func _set_mouse_steering(enabled: bool) -> void:
@@ -846,8 +870,9 @@ func _set_mouse_steering(enabled: bool) -> void:
 		_mouse_heading = rotation.y
 		arm.rotation.y = _previous_arm_yaw + PI
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		GameEventBus.world_toast.emit("Mouse steering: W/S forward/reverse · A/D strafe · Esc to exit")
+		GameEventBus.world_toast.emit("Mouse steering · Hold left to move · W/S forward/reverse · A/D strafe · Esc to exit")
 	else:
+		_mouse_forward = false
 		arm.rotation.y = _previous_arm_yaw
 		Input.mouse_mode = _previous_mouse_mode
 	_frame_player()
@@ -861,8 +886,8 @@ func _over_movement_ui(point: Vector2) -> bool:
 
 
 func _notification(what: int) -> void:
-	if mouse_steering and what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		_set_mouse_steering(false)
+	if pointer and what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_clear_mouse()
 
 
 func _exit_tree() -> void:
@@ -904,6 +929,8 @@ func _physics_process(delta: float) -> void:
 		animate_motion(delta, measured, not is_submerged and absf(measured.y) < 1.2)
 		return
 
+	if not camera.current:
+		_clear_mouse()
 	_frame_player()
 	_step_ecology_physiology(delta)
 
@@ -919,15 +946,38 @@ func _physics_process(delta: float) -> void:
 		var stick := touch_navigation.movement
 		dir = Vector3(stick.x, 0.0, stick.y)
 	elif use_mouse:
+		if _mouse_forward and is_zero_approx(input_vec.y):
+			input_vec.y = -1.0
 		var turn_rate := deg_to_rad((115.0 if sprinting else 88.0) if ocean_life else 180.0)
 		rotation.y = rotate_toward(rotation.y, _mouse_heading, delta * turn_rate)
 		var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 		var right := forward.cross(Vector3.UP)
 		dir = (right * input_vec.x - forward * input_vec.y).normalized()
-	braced = has_legs and is_on_floor() and dir.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 0.15
 	var env_mult: float = derived_stats.get("water_speed_mult", 1.0) if is_submerged else derived_stats.get("land_speed_mult", 0.7)
 	var thrust_bonus: float = float(derived_stats.get("thrust", 20.0)) * 0.08
 	var spd := (move_speed + thrust_bonus) * env_mult * (sprint_multiplier if sprinting else 1.0)
+
+	var flow := Vector3.ZERO
+	var maturity := clampf(nutrition / ADULT_NUTRITION, 0.0, 1.0)
+	var seed_value := int(WorldSaveManager.active_world_meta.get("seed", 0))
+	if ocean_life:
+		# One length is the torso from snout to tail, in this creature's world scale.
+		var length := 1.85 * active_dna.spine_length_scale * body_size
+		spd *= length * lerpf(0.64, 0.90, maturity) / 12.0
+		flow = OceanWater.current(global_position, seed_value) * lerpf(1.0, 0.28, maturity)
+
+	if has_touch or use_mouse or input_vec != Vector2.ZERO:
+		pointer.take_over()
+	elif pointer.drag != Vector3.ZERO:
+		dir = pointer.drag
+	else:
+		# Assisted travel must leave a hatchling some thrust to make headway.
+		# Idle drift and manual swimming always use the full local current.
+		var assisted_flow := flow.limit_length(spd * 0.5)
+		dir = pointer.course(delta, spd, assisted_flow)
+		if pointer.destination.is_finite():
+			flow = assisted_flow
+	braced = has_legs and is_on_floor() and dir.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 0.15
 
 	if sprinting and dir.length() > 0.1:
 		var drain := float(derived_stats.sprint_atp) * _get_drain_mult()
@@ -935,17 +985,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		atp_stamina = minf(100.0, atp_stamina + 16.0 * delta)
 
-	var flow := Vector3.ZERO
 	var stroke := dir * spd
 	if ocean_life:
-		var maturity := clampf(nutrition / ADULT_NUTRITION, 0.0, 1.0)
-		# One length is the torso from snout to tail, in this creature's world scale.
-		var length := 1.85 * active_dna.spine_length_scale * body_size
-		spd *= length * lerpf(0.64, 0.90, maturity) / 12.0
 		# Mouse mode keeps facing separate from translation, including reverse.
-		stroke = dir * spd if use_mouse else OceanWater.stroke(self, dir * spd, delta, sprinting)
-		var seed_value := int(WorldSaveManager.active_world_meta.get("seed", 0))
-		flow = OceanWater.current(global_position, seed_value) * lerpf(1.0, 0.28, maturity)
+		if not use_mouse:
+			stroke = OceanWater.stroke(self, stroke, delta, sprinting)
 		var bed_y := OceanWater.bed(global_position.x, global_position.z, seed_value)
 		var height_input := clampf(depth_control + Input.get_axis("swim_down", "swim_up"), -1.0, 1.0)
 		var upper := water_level_y - bed_y - 0.2 - body_size * 0.9

@@ -195,6 +195,13 @@ def main():
         output, env, r"=== HABITAT SANDBOX LOBBY: [1-9]\d* passed, 0 failed ===",
     )
     passed = passed and rendered_habitat and (output / "habitat-sandbox-portrait.png").is_file()
+    rendered_pointer = run(
+        "rendered-pointer", [GODOT, "--rendering-method", "gl_compatibility",
+                             "--audio-driver", "Dummy", "--fixed-fps", "60",
+                             "res://tests/desktop_movement.tscn", "--", "--capture-pointer"],
+        output, env, r"=== DESKTOP MOVEMENT: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = passed and rendered_pointer and (output / "selected-hatchling.png").is_file()
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
