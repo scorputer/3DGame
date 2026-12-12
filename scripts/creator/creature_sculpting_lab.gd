@@ -23,6 +23,13 @@ const PREVIEW_RULES := preload("res://resources/ecology/sanctuary_diversity.tres
 @onready var status_label: Label = $CanvasLayer/RootLayout/BottomBar/StatusLabel
 
 var palette := preload("res://scripts/creator/part_palette.gd").new()
+const ExamplePanel := preload("res://scripts/creator/body_examples.gd")
+var examples: ExamplePanel
+var swim_button := Button.new()
+var _star_controls := VBoxContainer.new()
+var _arm_count := HSlider.new()
+var _arm_reach := HSlider.new()
+var _star_label := Label.new()
 var _parent_dna: CreatureDNA
 var _visit_state := {}
 var _tap_kind := ""
@@ -97,11 +104,6 @@ func _ready() -> void:
 	# The Lab routes each touch once, after deciding who owns it.
 	touch_navigation.set_process_input(false)
 	rig.preview_mode = true
-	var ped := get_node_or_null("StudioStage/Pedestal") as MeshInstance3D
-	if ped:
-		ped.material_override = PBRTextureFactory.make_pbr_standard_material(
-			"lab_pedestal", Color("#111b24"), Color("#243442"), 0.05, 0.55, 0.85, 5.0
-		)
 	working_dna = DNAStorage.active_player_dna.duplicate(true) if DNAStorage.active_player_dna else CreatureDNA.create_default()
 	WorldSaveManager.register_lineage(working_dna)
 	if WorldSaveManager.in_discovery():
@@ -205,10 +207,123 @@ func _ready() -> void:
 	$CanvasLayer.add_child(_box)
 	$CanvasLayer.move_child(_box, 0)
 	_build_advanced_sculpt_controls()
+	_build_body_plans(right)
+	_orient_design()
 	$CanvasLayer.add_child(_spine)
 	$CanvasLayer.move_child(_spine, 0)
 	set_joint_handles_visible(false)
 	_apply_and_refresh("Tap the torso to sculpt its segments. Double-click or hold a part to edit it.")
+
+
+func _build_body_plans(right: VBoxContainer) -> void:
+	if not WorldSaveManager.in_discovery():
+		examples = ExamplePanel.new()
+		right.add_child(examples)
+		right.move_child(examples, 0)
+		examples.drafts[""] = working_dna
+		examples.setup()
+		examples.loaded.connect(_load_example)
+	right.add_child(_star_controls)
+	right.move_child(_star_controls, 0)
+	swim_button.text = "Preview swim"
+	swim_button.name = "PreviewSwim"
+	swim_button.custom_minimum_size.y = 39
+	swim_button.toggle_mode = true
+	swim_button.toggled.connect(_toggle_swim)
+	right.add_child(swim_button)
+	right.move_child(swim_button, 0)
+	_star_controls.add_child(_star_label)
+	for slider in [_arm_count, _arm_reach]:
+		var count: bool = slider == _arm_count
+		slider.accessibility_name = "Arm count" if count else "Arm reach"
+		slider.min_value = 3 if count else 0.25
+		slider.max_value = 9 if count else 1.25
+		slider.step = 1 if count else 0.01
+		slider.custom_minimum_size.y = 34
+		_star_controls.add_child(slider)
+		slider.value_changed.connect(_change_star.bind(count))
+	_sync_plan()
+
+
+func _toggle_swim(on: bool) -> void:
+	if on:
+		_selection.clear()
+		_inspecting_placement = false
+		_box.hide()
+		set_joint_handles_visible(false)
+		_sync_transform_controls()
+		_hold_framing = false
+	rig.preview_swim = on
+	rig.skeleton.transform = Transform3D.IDENTITY
+	rig.gait_phase = 0.0
+	rig.previous_yaw = rig.global_rotation.y
+	rig.water_stroke = 0.0
+	rig.apply_dna(working_dna)
+	swim_button.text = "Stop preview" if on else "Preview swim"
+	status_label.text = "Touch the creature or an editing control to pause." if on else "Ready to sculpt."
+
+
+func _sync_plan() -> void:
+	var star := working_dna.body_plan == "star"
+	_star_controls.visible = star and palette.category == "" and not _inspecting_placement
+	_torso_button.visible = working_dna.body_plan == "spine"
+	if examples:
+		examples.visible = palette.category == "" and not _inspecting_placement and not _spine.visible
+	_arm_count.set_value_no_signal(working_dna.arm_count)
+	_arm_reach.set_value_no_signal(working_dna.arm_reach)
+	_star_label.text = "Arms   %d     ·     Reach   %.2f" % [working_dna.arm_count, working_dna.arm_reach]
+
+
+func _change_star(value: float, count: bool) -> void:
+	if working_dna.body_plan != "star":
+		return
+	if count:
+		working_dna.arm_count = roundi(value)
+	else:
+		working_dna.arm_reach = value
+	_sync_plan()
+	_apply_and_refresh("Shaped the disc and all %d arms." % working_dna.arm_count)
+
+
+func _load_example(dna: CreatureDNA) -> void:
+	if _parent_dna:
+		return
+	_load_design(dna)
+	status_label.text = "Draft restored." if examples.current == "" else "Edit this creature or choose Return to my creature."
+
+
+func _orient_design() -> void:
+	var yaw: float = $StudioCamera.rotation.y
+	turntable.rotation = Vector3.ZERO
+	if working_dna.body_plan == "star":
+		# Tilt the disc toward the camera about its own horizontal axis.
+		turntable.rotation = Vector3(1.05, yaw, 0)
+	elif working_dna.body_plan == "spine":
+		for part in working_dna.parts:
+			if part.part_id in ["octo_arm", "spiral_shell"]:
+				turntable.rotation.y = yaw - 1.29
+				break
+
+
+func _load_design(dna: CreatureDNA) -> void:
+	_selection.clear()
+	_inspecting_placement = false
+	_editing = -1
+	_hold_framing = false
+	_box.hide()
+	set_joint_handles_visible(false)
+	working_dna = dna
+	palette.discovery_dna = working_dna
+	palette.show_categories()
+	species_input.text = dna.species_name
+	length_slider.set_value_no_signal(dna.spine_length_scale)
+	arch_slider.set_value_no_signal(dna.spine_arch)
+	joints_slider.set_value_no_signal(dna.spine_segment_count)
+	girth_slider.set_value_no_signal(dna.body_girth_scale)
+	skin_option.select(CreatureDNA.SKIN_CATALOG.keys().find(dna.skin_archetype))
+	_orient_design()
+	_sync_plan()
+	_apply_and_refresh("Loaded " + dna.species_name)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -320,20 +435,14 @@ func _on_import_code_pressed() -> void:
 	if imported == null:
 		status_label.text = "Invalid LUCA1 Base64 DNA code."
 		return
-	_selection.clear()
-	_inspecting_placement = false
-	set_joint_handles_visible(false)
 	if _parent_dna:
 		imported.lineage_id = _parent_dna.lineage_id
-	working_dna = imported
+	if examples:
+		examples.drafts[""] = imported
+		examples.choose("")
+	else:
+		_load_design(imported)
 	WorldSaveManager.register_lineage(working_dna)
-	palette.discovery_dna = working_dna
-	palette.show_categories()
-	species_input.text = working_dna.species_name
-	length_slider.set_value_no_signal(working_dna.spine_length_scale)
-	arch_slider.set_value_no_signal(working_dna.spine_arch)
-	joints_slider.set_value_no_signal(working_dna.spine_segment_count)
-	girth_slider.set_value_no_signal(working_dna.body_girth_scale)
 	_apply_and_refresh("Imported creature '%s' (hash %s)" % [working_dna.species_name, working_dna.genome_hash.substr(0, 8)])
 
 
@@ -589,9 +698,16 @@ func _sync_segment_controls() -> void:
 
 
 func set_joint_handles_visible(show_handles: bool) -> void:
+	if working_dna.body_plan != "spine" and show_handles:
+		palette.show_categories()
+		_sync_plan()
+		status_label.text = "Use the arm sliders to shape the disc." if working_dna.body_plan == "star" else "Choose a part to place on the bell."
+		return
 	_spine.visible = show_handles
 	_segment_panel.visible = show_handles
 	_torso_button.set_pressed_no_signal(show_handles)
+	if is_node_ready():
+		_sync_plan()
 	if show_handles:
 		_selection.clear()
 		_inspecting_placement = false
@@ -676,6 +792,9 @@ func _route_touch(event: InputEvent) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if rig.preview_swim and (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
+		if not swim_button.get_global_rect().has_point(event.position):
+			swim_button.button_pressed = false
 	if not is_node_ready():
 		return
 	var id := -1
@@ -730,7 +849,7 @@ func _input(event: InputEvent) -> void:
 					_gesture = "orbit"
 				if _gesture == "orbit":
 					turntable.rotate_y(event.relative.x * 0.012)
-					turntable.rotation.x = clampf(turntable.rotation.x + event.relative.y * 0.008, -0.75, 0.75)
+					turntable.rotation.x = clampf(turntable.rotation.x + event.relative.y * 0.008, -1.24, 1.24)
 				elif not touch_navigation._over_ui(event.position):
 					_update_box_drag(event.position)
 			get_viewport().set_input_as_handled()
@@ -952,6 +1071,8 @@ func _inspect_option(kind: String) -> void:
 		set_joint_handles_visible(false)
 	_inspecting_placement = false
 	_tap_kind = kind
+	if is_node_ready():
+		_sync_plan()
 	_refresh_part_card()
 	if kind != "":
 		status_label.text = "Drag the part or tap an open spot on the torso."
@@ -975,6 +1096,10 @@ func _refresh_part_card() -> void:
 	lines.append("\n".join(impacts))
 	if kind == "thermal_pit":
 		lines.append("Amber arc points toward nearby heat. A pale ring points back to your home vent field.")
+	if CreatureDNA.rig_kind(kind) == "tentacle":
+		lines.append("Stretch Z changes length. Tips trail in the water.")
+	elif CreatureDNA.rig_kind(kind) == "tail":
+		lines.append("Place at the rear centerline for a single tail.")
 	if part.has("diet"):
 		lines.append("Food efficiency")
 		lines.append("Spores   %.0f%%" % (part.diet.spores * 100.0))
@@ -1066,7 +1191,7 @@ func _sync_transform_controls() -> void:
 	if not placed:
 		return
 	var part: Dictionary = working_dna.parts[_selection[0]]
-	var is_limb: bool = part.part_id == "limb"
+	var is_limb: bool = CreatureDNA.rig_kind(part.part_id) == "limb"
 	_transform_heading.text = "Shape limb & rotate" if is_limb else "Stretch & rotate"
 	_knee_row.visible = is_limb
 	var bend := CreatureDNA.limb_knee_bend(part)
@@ -1080,6 +1205,8 @@ func _sync_transform_controls() -> void:
 		if i < 3:
 			var caption := slider.get_parent().get_child(0) as Label
 			caption.text = ["Width", "Reach", "Depth"][i] if is_limb else ["Stretch X", "Stretch Y", "Stretch Z"][i]
+			if CreatureDNA.rig_kind(part.part_id) in ["tail", "tentacle"]:
+				caption.text = ["Width", "Height", "Length"][i]
 			slider.accessibility_name = caption.text
 		slider.set_value_no_signal(value)
 		(slider.get_parent().get_child(2) as Label).text = ("%.2f×" if i < 3 else "%.0f°") % value
@@ -1091,7 +1218,7 @@ func _edit_knee_bend(value: float) -> void:
 	_hold_framing = true
 	for index in _selection:
 		var part: Dictionary = working_dna.parts[index]
-		if part.part_id != "limb":
+		if CreatureDNA.rig_kind(part.part_id) != "limb":
 			continue
 		if is_zero_approx(value):
 			part.erase("knee_bend")
@@ -1141,6 +1268,8 @@ func _frame_preview() -> void:
 
 
 func _process(delta: float) -> void:
+	if rig.preview_swim:
+		rig.animate_motion(delta, Vector3(0, 0, 1.25), false)
 	if _shape_dirty:
 		_shape_dirty = false
 		rig.apply_dna(working_dna)

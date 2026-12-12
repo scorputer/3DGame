@@ -140,4 +140,4 @@ grow_vertical = 0
 
 [node name="ToastLabel" type="Label" parent="CanvasLayer/DiegeticHUD/BottomBar"]
 layout_mode = 2
-text = "Right-click: Mouse steering | WASD: Move | Space: Sprint | C: Call | F: Flash"
+text = "Left-drag to move · Click your creature, then right-click a destination · WASD move · Space sprint · C call · F flash"

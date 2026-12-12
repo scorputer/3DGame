@@ -14,6 +14,15 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Social Call, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
 
+## Try a body plan
+
+Open the free Creature Lab from the lobby. Under **Try a body plan**, pick **Tide snail**, **Octopus**, **Moon jelly** or **Sea star**. Switch between drafts freely during this Lab visit. **Return to my creature** restores your original draft. Save the design you want to keep before leaving. The examples stay out of Discovery to preserve lineage costs and unlocks.
+
+- **Preview swim** animates the draft. Touch the creature to pause and sculpt.
+- Open **Shells** and try a spiral, dome, mosaic, conch, scallop or limpet cap. Compare armor, thrust and energy use. Choose **Defense** for smaller plates and spines.
+- **Tentacles** has six flexible options, including a sucker-lined arm and a cluster of fine trails. Drag one onto the body. Mirror pairs share an edit.
+- **Sea star** starts with five rays. Adjust the two sliders for 3–9 arms and reach. Attach parts on the center or on an arm. **Moon jelly** uses a pulsing bell. These two radial plans use surface controls in place of spine handles.
+
 ## Early Ocean
 
 Choose **Early Ocean** in the lobby and press **Play or Resume Discovery (Solo)**.
@@ -22,11 +31,23 @@ original habitat. The Lab preview also uses the selected starting habitat.
 Choose **Devonian Shore** for the amphibious terrain.
 
 The hatchling starts in a current that leads through a small feeding patch.
-WASD or a one-finger drag steers. On desktop, **right-click in the world**
-to enter mouse steering with a rear camera. Move the mouse to turn, use
-**W/S** to move forward/backward and **A/D** to strafe. Keys combine, so
-**W+D** swims diagonally. **Esc** or another right-click restores the regular
-camera and keyboard controls. Mouse wheel zoom still works in either mode.
+WASD or a one-finger drag steers. Desktop controls work in both habitats.
+
+- **Left-drag** in the world to move. Release to coast.
+- **Left-click your creature** to show mint brackets, then **right-click the
+  seabed or shore** to travel to the gold marker. Right-click again to redirect.
+  The creature keeps its swimming depth and slows on approach. Orders limit
+  the current to half of swim speed so even a hatchling can make headway.
+  Full drift resumes on arrival. The creature looks for a short detour on
+  either side of a rock. If both sides are blocked, it stops and stays
+  selected. Right-click a closer waypoint to guide it through tighter spaces.
+- **WASD or left-drag** takes over while keeping the creature selected.
+  **Esc** or a click on empty ground cancels the order and clears selection.
+- **Right-click with nothing selected** to steer from behind the creature.
+  Move the mouse to turn and hold the left button to travel. **W/S** moves
+  forward/backward and **A/D** strafes. Keys combine for diagonal movement.
+  **Esc** or another right-click releases the cursor. Scroll to zoom.
+
 Hold **R** or **V**, or the on-screen arrows,
 to rise or descend. Collecting food increases physical size, swimming speed and
 resistance to drift. **Save World** stores growth and depth along with position

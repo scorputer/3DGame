@@ -10,6 +10,7 @@ signal powered_swim(seconds: float)
 @export var sprint_multiplier: float = 1.65
 @export var water_level_y: float = 0.25
 @export var preview_mode: bool = false
+var preview_swim := false
 ## AI owners provide physics and input. Their limbs use this same visual rig.
 var driven_by_agent := false
 var braced := false
@@ -18,11 +19,19 @@ var water_stroke := 0.0
 
 const TouchNavigation := preload("res://scripts/core/touch_navigation.gd")
 var touch_navigation: TouchNavigation
+const WorldPointer := preload("res://scripts/creature/world_pointer.gd")
+var pointer: WorldPointer
+var _mouse_forward := false
 const MOUSE_STEER_SENSITIVITY := 0.006
 var mouse_steering := false
 var _mouse_heading := 0.0
 var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _previous_arm_yaw := 0.0
+
+const Sculpt := preload("res://scripts/creature/part_shapes.gd")
+const Radial := preload("res://scripts/creature/radial_body.gd")
+var _flexible: Array[Dictionary] = []
+var _bend_lag := 0.0
 
 const Framing := preload("res://scripts/creature/creature_framing.gd")
 var framing := Framing.new()
@@ -84,11 +93,26 @@ func _ready() -> void:
 	if camera:
 		camera.current = (not preview_mode and not driven_by_agent) and is_multiplayer_authority()
 		if not preview_mode and not driven_by_agent and is_multiplayer_authority():
+			pointer = WorldPointer.new()
+			add_child(pointer)
 			touch_navigation = TouchNavigation.new()
 			touch_navigation.walking = true
 			camera.add_child(touch_navigation)
 			$SpringArm3D.add_excluded_object(get_rid())
+			# A passing swimmer must not shove the camera through our own
+			# torso. Only the camera ignores actors. Terrain still blocks it.
+			for actor in get_tree().get_nodes_in_group("shore_animals") + get_tree().get_nodes_in_group("player_creatures"):
+				_exclude_from_camera(actor)
+			get_tree().node_added.connect(_exclude_from_camera)
 			_frame_player()
+
+
+func _exclude_from_camera(actor: Node) -> void:
+	if actor == self or actor is not CharacterBody3D or actor.collision_layer == 0:
+		return
+	var arm := $SpringArm3D as SpringArm3D
+	arm.add_excluded_object(actor.get_rid())
+	actor.tree_exiting.connect(arm.remove_excluded_object.bind(actor.get_rid()), CONNECT_ONE_SHOT)
 
 
 func consume_nutrients(amount: int) -> void:
@@ -126,6 +150,7 @@ func apply_dna(dna: CreatureDNA) -> void:
 	if dna == null:
 		return
 	active_dna = dna
+	skeleton.scale = Vector3.ONE * body_size
 	derived_stats = dna.compute_derived_stats()
 	_build_organic_torso_mesh()
 	_apply_skin_shader()
@@ -141,12 +166,17 @@ func apply_dna(dna: CreatureDNA) -> void:
 		for leg in legs:
 			total += sqrt((leg.node as Node3D).scale.y)
 		stride_scale = total / legs.size()
+	if dna.body_plan != "spine":
+		belly_clearance = surface_point(1.0, 0.0).y
+		return
 	belly_clearance = INF
 	for ring in range(33):
 		belly_clearance = minf(belly_clearance, surface_point(ring / 32.0, -PI * 0.5).y)
 
 
 func _sample_spine_center(t: float) -> Vector3:
+	if active_dna.body_plan != "spine":
+		return Radial.point(active_dna, 0.0, 0.0).lerp(Radial.point(active_dna, 1.0, 0.0), t)
 	## Evaluates the organic spine centerline from head (t=0, +Z) to tail (t=1, -Z).
 	var total_len := 1.85 * active_dna.spine_length_scale
 	var z := lerpf(total_len * 0.5, -total_len * 0.5, t)
@@ -169,6 +199,8 @@ func _sample_torso_radii(t: float) -> Vector2:
 
 
 func surface_point(t: float, angle: float) -> Vector3:
+	if active_dna.body_plan != "spine":
+		return Radial.point(active_dna, t, angle)
 	var radii := _sample_torso_radii(t)
 	var height := sin(angle) * radii.y
 	if height < 0.0:
@@ -179,6 +211,8 @@ func surface_point(t: float, angle: float) -> Vector3:
 
 
 func surface_coordinates(point: Vector3) -> Vector2:
+	if active_dna.body_plan != "spine":
+		return Radial.coordinates(active_dna, point)
 	var length := 1.85 * active_dna.spine_length_scale
 	var t := clampf(0.5 - point.z / length, 0.0, 1.0)
 	if not active_dna.segment_offsets.is_empty():
@@ -208,6 +242,9 @@ func _build_organic_torso_mesh() -> void:
 
 	var rings := clampi(active_dna.spine_segment_count * 4, 16, 96)
 	var radial := 20
+	if active_dna.body_plan != "spine":
+		rings = 24
+		radial = active_dna.arm_count * 24 if active_dna.body_plan == "star" else 96
 	var grid: Array = []
 
 	for r in range(rings + 1):
@@ -245,6 +282,8 @@ func _build_organic_torso_mesh() -> void:
 		if old_rc:
 			torso_mesh.remove_child(old_rc)
 			old_rc.queue_free()
+		if preview_swim:
+			return
 		var rc_body := StaticBody3D.new()
 		rc_body.name = "SculptRaycastBody"
 		rc_body.collision_layer = 32768 # Layer 16 reserved for 3D Sculpting Lab raycast
@@ -270,6 +309,7 @@ static func skin_material(dna: CreatureDNA) -> ShaderMaterial:
 	var freq := 0.065 if dna.skin_archetype == "scales" else (0.04 if dna.skin_archetype == "chitin" else 0.05)
 	var bump := 9.0 if dna.skin_archetype == "chitin" else (7.0 if dna.skin_archetype == "scales" else 4.0)
 
+	sm.set_shader_parameter("disc_skin", dna.body_plan == "star")
 	sm.set_shader_parameter("skin_mode", int(skin_def.get("skin_mode", 1)))
 	sm.set_shader_parameter("base_color", Color(dna.base_color_hex))
 	sm.set_shader_parameter("scale_highlight", Color(dna.highlight_color_hex))
@@ -353,6 +393,7 @@ func _rebuild_skeleton_and_parts() -> void:
 			skeleton.remove_child(child)
 			child.queue_free()
 	moving_parts.clear()
+	_flexible.clear()
 	_tail_mounts.clear()
 	_tail_amplitude = 0.0
 	var last_leg := -1.0
@@ -399,7 +440,7 @@ func _rebuild_skeleton_and_parts() -> void:
 		var b_t := float(maxi(0, b_idx)) / maxf(1.0, float(seg_count - 1)) * 0.82 + 0.08
 		var raw_pos := Vector3(float(off[0]), float(off[1]), float(off[2]))
 		var pid_str: String = str(p.get("part_id", "fin"))
-		pid_str = CreatureDNA.PART_CATALOG.get(pid_str, {}).get("rig_kind", pid_str)
+		pid_str = CreatureDNA.rig_kind(pid_str)
 		var p_side: int = int(p.get("side", 1))
 		if p_side == 0:
 			p_side = 1
@@ -422,12 +463,30 @@ func _rebuild_skeleton_and_parts() -> void:
 		var part_node := _build_sculpted_part(p, skin_mat, hip_height, scl)
 		part_node.position = snapped_pos
 		part_node.rotation_degrees = Vector3(float(rot[0]), float(rot[1]), float(rot[2]))
+		if p.has("surface_t") and pid_str in ["guard", "shell", "mouth", "sensor", "tentacle", "tail"]:
+			var radial := Vector3(cos(uv.y), sin(uv.y), 0)
+			var aim := radial
+			if active_dna.body_plan != "spine":
+				radial = Vector3(cos(uv.y), 0, -sin(uv.y))
+				aim = radial * sin(PI * uv.x) + Vector3.UP * cos(PI * uv.x)
+				if pid_str == "tentacle":
+					aim = Vector3.DOWN + radial * 0.32
+			elif pid_str == "tentacle":
+				aim = radial * 0.78 + Vector3.FORWARD
+			elif pid_str == "tail":
+				aim = radial * 0.18 + Vector3.FORWARD
+			elif pid_str == "mouth":
+				aim = radial * 0.36 + Vector3.BACK
+			elif uv.x < 0.25:
+				aim += Vector3.BACK * (1.0 - 4.0 * uv.x)
+			var reference := Vector3.FORWARD if absf(aim.normalized().y) > 0.92 else Vector3.UP
+			part_node.basis = Basis.looking_at(aim, reference, true) * part_node.basis
 		part_node.scale = CreatureDNA.part_stretch(p) * scl
 		attachment.add_child(part_node)
 		# Primitive UVs span 0..1 on every mesh. Size them in body units so
 		# a small ankle doesn't squeeze a whole torso's worth of scales onto it.
 		var mount_uv := uv if p.has("surface_t") else surface_coordinates(_sample_spine_center(b_t) + snapped_pos)
-		if not preview_mode:
+		if not preview_mode or preview_swim:
 			if pid_str == "limb":
 				last_leg = maxf(last_leg, mount_uv.x)
 			else:
@@ -438,15 +497,22 @@ func _rebuild_skeleton_and_parts() -> void:
 			if not mesh_part or not mesh_part.material_override is ShaderMaterial:
 				continue
 			var skin := mesh_part.material_override.duplicate() as ShaderMaterial
-			var size := mesh_part.mesh.get_aabb().size * part_node.scale
+			var size := mesh_part.mesh.get_aabb().size * part_node.scale * mesh_part.scale.abs()
 			var span := Vector2(PI * size.x, size.y)
 			if pid_str == "fin":
 				span = Vector2(size.x, size.z)
+			if mesh_part.has_meta("flexible"):
+				span = Vector2(0.42 * part_node.scale.x, size.z)
+				skin.set_shader_parameter("sucker_rows", p.part_id == "octo_arm")
+				skin.set_shader_parameter("light_threads", p.part_id == "jelly_trail")
+				if not preview_mode or preview_swim:
+					_flexible.append({"skin": skin, "phase": mount_uv.y + 4.0 * mount_uv.x,
+						"length": size.z / maxf(part_node.scale.z, 0.01), "tail": pid_str == "tail"})
 			skin.set_shader_parameter("skin_uv_scale", span / Vector2(girth, 1.85 * active_dna.spine_length_scale))
 			skin.set_shader_parameter("skin_uv_origin", Vector2(mount_uv.y / TAU, mount_uv.x))
 			skin.set_shader_parameter("torso_surface", false)
 			mesh_part.material_override = skin
-		if pid_str in ["limb", "fin"] and not preview_mode:
+		if pid_str in ["limb", "fin"] and (not preview_mode or preview_swim):
 			var state := {"node": part_node, "kind": pid_str, "rotation": part_node.rotation,
 				"side": p_side, "offset": (PI if p_side < 0 else 0.0) + (PI if (uv.x if p.has("surface_t") else b_t) > 0.5 else 0.0),
 				"planted": false}
@@ -462,7 +528,7 @@ func _rebuild_skeleton_and_parts() -> void:
 			var along := surface_point(minf(1.0, t + 0.001), angle) - surface_point(maxf(0.0, t - 0.001), angle)
 			var outward := along.cross(across).normalized()
 			part_node.get_child(1).position = outward * 0.10
-		if preview_mode:
+		if preview_mode and not preview_swim:
 			var pick := StaticBody3D.new()
 			pick.collision_layer = 131072
 			pick.collision_mask = 0
@@ -475,9 +541,9 @@ func _rebuild_skeleton_and_parts() -> void:
 			# Keep the socket collider spherical while the visual part stretches.
 			pick.position = snapped_pos
 			attachment.add_child(pick)
-	_tail_start = 1.0 if preview_mode else (last_leg if last_leg >= 0.0 else LEGLESS_TAIL_START)
+	_tail_start = 1.0 if (preview_mode and not preview_swim) or active_dna.body_plan != "spine" else (last_leg if last_leg >= 0.0 else LEGLESS_TAIL_START)
 	_tail_span = absf(_sample_spine_center(1.0).z - _sample_spine_center(_tail_start).z)
-	torso_mesh.extra_cull_margin = 0.0 if preview_mode else TAIL_MAX_SWAY
+	torso_mesh.extra_cull_margin = 0.0 if preview_mode and not preview_swim else TAIL_MAX_SWAY
 	var torso_skin := torso_mesh.get_surface_override_material(0) as ShaderMaterial
 	if torso_skin:
 		torso_skin.set_shader_parameter("tail_start", _tail_start)
@@ -492,7 +558,7 @@ func _tail_offset(station: float, phase: float, amplitude: float) -> float:
 
 
 func _animate_tail(delta: float, effort: float, swimming: bool) -> void:
-	if preview_mode or _tail_span <= 0.001:
+	if (preview_mode and not preview_swim) or _tail_span <= 0.001:
 		return
 	var target := minf(TAIL_MAX_SWAY, _tail_span * 0.30) * effort * (1.0 if swimming else 0.58)
 	var amplitude := move_toward(_tail_amplitude, target, delta * 0.6)
@@ -632,9 +698,11 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		mi.mesh = st.commit()
 		mi.material_override = skin_mat
 		holder.add_child(mi)
-	elif pid == "limb":
+	elif CreatureDNA.rig_kind(pid) == "limb":
 		# Ground-aware articulated tetrapod limb: skin-matched hip collar -> femur -> knee -> tibia -> ankle -> planted webbed foot
 		var reach_y: float = clampf(hip_height / maxf(0.35, part_scale), 0.18, 1.85)
+		var stilt := pid == "stilt_leg"
+		var web := pid == "web_leg"
 		var p_hip := Vector3(0.0, 0.0, 0.0)
 		# Shape the rest knee without moving the foot. The live gait uses these joints.
 		var bend := CreatureDNA.limb_knee_bend(p)
@@ -642,6 +710,13 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		var p_ankle := Vector3(0.26 * side, -reach_y + 0.045, 0.07)
 		var p_foot := Vector3(0.27 * side, -reach_y + 0.032, 0.11)
 
+		if stilt:
+			p_knee = Vector3(0.43 * side, 0.11 - reach_y * 0.13, 0.12 + 0.2 * bend)
+			p_ankle.x = 0.55 * side
+			p_foot.x = p_ankle.x
+		if web:
+			p_knee.x = 0.33 * side
+			p_foot.z = 0.186
 		var hip_collar := MeshInstance3D.new()
 		var hc_mesh := SphereMesh.new()
 		hc_mesh.radius = 0.095
@@ -650,7 +725,7 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		hip_collar.position = p_hip
 		hip_collar.material_override = skin_mat
 
-		var upper := _make_limb_segment(p_hip, p_knee, 0.068, skin_mat)
+		var upper := _make_limb_segment(p_hip, p_knee, 0.041 if stilt else 0.068, skin_mat)
 
 		var knee := MeshInstance3D.new()
 		var k_mesh := SphereMesh.new()
@@ -660,7 +735,7 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		knee.position = p_knee
 		knee.material_override = skin_mat
 
-		var lower := _make_limb_segment(p_knee, p_ankle, 0.054, skin_mat)
+		var lower := _make_limb_segment(p_knee, p_ankle, 0.026 if stilt else 0.054, skin_mat)
 
 		var ankle := MeshInstance3D.new()
 		var a_mesh := SphereMesh.new()
@@ -675,6 +750,10 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		f_mesh.radius = 0.105
 		f_mesh.height = 0.064
 		foot.mesh = f_mesh
+		if web:
+			foot.scale = Vector3(1.72, 1.0, 2.04)
+		if stilt:
+			foot.scale = Vector3(0.56, 1.0, 1.45)
 		foot.position = p_foot
 		foot.material_override = skin_mat
 
@@ -833,11 +912,14 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		)
 		holder.add_child(plate)
 
+	else:
+		Sculpt.new().build(holder, pid, side, skin_mat)
+
 	var custom_hex: String = str(p.get("color_hex", ""))
 	if not custom_hex.is_empty():
 		var tint := Color(custom_hex)
 		for c in holder.get_children():
-			if c is MeshInstance3D and c.material_override == skin_mat and pid == "limb":
+			if c is MeshInstance3D and c.material_override == skin_mat and CreatureDNA.rig_kind(pid) == "limb":
 				var colored_skin := skin_mat.duplicate() as ShaderMaterial
 				colored_skin.set_shader_parameter("base_color", tint)
 				c.material_override = colored_skin
@@ -869,24 +951,43 @@ func find_nearest_spine_bone(local_pos: Vector3) -> int:
 
 
 func _input(event: InputEvent) -> void:
-	if preview_mode or driven_by_agent or not is_multiplayer_authority():
+	if not pointer or not is_multiplayer_authority() or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if event is InputEventScreenTouch and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if mouse_steering and event.pressed:
+	if event is InputEventScreenTouch and event.pressed:
+		_clear_mouse()
+		return
+	if event.is_action_pressed("ui_cancel") and (mouse_steering or pointer.selected or pointer.has_press()):
+		_clear_mouse()
+		GameEventBus.world_toast.emit(WorldPointer.HELP)
+		get_viewport().set_input_as_handled()
+		return
+	if event is not InputEventMouse or not camera.current:
+		return
+	if event is InputEventMouseButton and event.pressed and not mouse_steering and _over_movement_ui(event.position):
+		return
+	if mouse_steering:
+		if event is InputEventMouseMotion:
+			var dx: float = event.screen_relative.x if event.screen_relative != Vector2.ZERO else event.relative.x
+			_mouse_heading = wrapf(_mouse_heading - dx * MOUSE_STEER_SENSITIVITY, -PI, PI)
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_mouse_forward = event.pressed and not event.canceled
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			_set_mouse_steering(false)
-		return
-	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			if not mouse_steering and _over_movement_ui(event.position):
-				return
-			_set_mouse_steering(not mouse_steering)
-			get_viewport().set_input_as_handled()
-	elif mouse_steering and event.is_action_pressed("ui_cancel"):
-		_set_mouse_steering(false)
-		get_viewport().set_input_as_handled()
-	elif mouse_steering and event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
-		_mouse_heading = wrapf(_mouse_heading - event.screen_relative.x * MOUSE_STEER_SENSITIVITY, -PI, PI)
-		get_viewport().set_input_as_handled()
+			GameEventBus.world_toast.emit(WorldPointer.HELP)
+		else:
+			return
+	elif not pointer.handle_mouse(event):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			pointer.reset()
+			_set_mouse_steering(true)
+		else:
+			return
+	get_viewport().set_input_as_handled()
+
+
+func _clear_mouse() -> void:
+	pointer.reset()
+	_set_mouse_steering(false)
 
 
 func _set_mouse_steering(enabled: bool) -> void:
@@ -900,8 +1001,9 @@ func _set_mouse_steering(enabled: bool) -> void:
 		_mouse_heading = rotation.y
 		arm.rotation.y = _previous_arm_yaw + PI
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		GameEventBus.world_toast.emit("Mouse steering: W/S forward/reverse · A/D strafe · Esc to exit")
+		GameEventBus.world_toast.emit("Mouse steering · Hold left to move · W/S forward/reverse · A/D strafe · Esc to exit")
 	else:
+		_mouse_forward = false
 		arm.rotation.y = _previous_arm_yaw
 		Input.mouse_mode = _previous_mouse_mode
 	_frame_player()
@@ -915,8 +1017,8 @@ func _over_movement_ui(point: Vector2) -> bool:
 
 
 func _notification(what: int) -> void:
-	if mouse_steering and what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		_set_mouse_steering(false)
+	if pointer and what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_clear_mouse()
 
 
 func _exit_tree() -> void:
@@ -958,6 +1060,8 @@ func _physics_process(delta: float) -> void:
 		animate_motion(delta, measured, not is_submerged and absf(measured.y) < 1.2)
 		return
 
+	if not camera.current:
+		_clear_mouse()
 	_frame_player()
 	_step_ecology_physiology(delta)
 
@@ -973,15 +1077,38 @@ func _physics_process(delta: float) -> void:
 		var stick := touch_navigation.movement
 		dir = Vector3(stick.x, 0.0, stick.y)
 	elif use_mouse:
+		if _mouse_forward and is_zero_approx(input_vec.y):
+			input_vec.y = -1.0
 		var turn_rate := deg_to_rad((115.0 if sprinting else 88.0) if ocean_life else 180.0)
 		rotation.y = rotate_toward(rotation.y, _mouse_heading, delta * turn_rate)
 		var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
 		var right := forward.cross(Vector3.UP)
 		dir = (right * input_vec.x - forward * input_vec.y).normalized()
-	braced = has_legs and is_on_floor() and dir.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 0.15
 	var env_mult: float = derived_stats.get("water_speed_mult", 1.0) if is_submerged else derived_stats.get("land_speed_mult", 0.7)
 	var thrust_bonus: float = float(derived_stats.get("thrust", 20.0)) * 0.08
 	var spd := (move_speed + thrust_bonus) * env_mult * (sprint_multiplier if sprinting else 1.0)
+
+	var flow := Vector3.ZERO
+	var maturity := clampf(nutrition / ADULT_NUTRITION, 0.0, 1.0)
+	var seed_value := int(WorldSaveManager.active_world_meta.get("seed", 0))
+	if ocean_life:
+		# One length is the torso from snout to tail, in this creature's world scale.
+		var length := 1.85 * active_dna.spine_length_scale * body_size
+		spd *= length * lerpf(0.64, 0.90, maturity) / 12.0
+		flow = OceanWater.current(global_position, seed_value) * lerpf(1.0, 0.28, maturity)
+
+	if has_touch or use_mouse or input_vec != Vector2.ZERO:
+		pointer.take_over()
+	elif pointer.drag != Vector3.ZERO:
+		dir = pointer.drag
+	else:
+		# Assisted travel must leave a hatchling some thrust to make headway.
+		# Idle drift and manual swimming always use the full local current.
+		var assisted_flow := flow.limit_length(spd * 0.5)
+		dir = pointer.course(delta, spd, assisted_flow)
+		if pointer.destination.is_finite():
+			flow = assisted_flow
+	braced = has_legs and is_on_floor() and dir.length_squared() < 0.01 and Vector2(velocity.x, velocity.z).length() < 0.15
 
 	if sprinting and dir.length() > 0.1:
 		var drain := float(derived_stats.sprint_atp) * _get_drain_mult()
@@ -989,17 +1116,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		atp_stamina = minf(100.0, atp_stamina + 16.0 * delta)
 
-	var flow := Vector3.ZERO
 	var stroke := dir * spd
 	if ocean_life:
-		var maturity := clampf(nutrition / ADULT_NUTRITION, 0.0, 1.0)
-		# One length is the torso from snout to tail, in this creature's world scale.
-		var length := 1.85 * active_dna.spine_length_scale * body_size
-		spd *= length * lerpf(0.64, 0.90, maturity) / 12.0
 		# Mouse mode keeps facing separate from translation, including reverse.
-		stroke = dir * spd if use_mouse else OceanWater.stroke(self, dir * spd, delta, sprinting)
-		var seed_value := int(WorldSaveManager.active_world_meta.get("seed", 0))
-		flow = OceanWater.current(global_position, seed_value) * lerpf(1.0, 0.28, maturity)
+		if not use_mouse:
+			stroke = OceanWater.stroke(self, stroke, delta, sprinting)
 		var bed_y := OceanWater.bed(global_position.x, global_position.z, seed_value)
 		var height_input := clampf(depth_control + Input.get_axis("swim_down", "swim_up"), -1.0, 1.0)
 		var upper := water_level_y - bed_y - 0.2 - body_size * 0.9
@@ -1055,6 +1176,16 @@ func animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
 		body_y -= 0.035
 	skeleton.position.y = lerpf(skeleton.position.y, body_y * body_size, response)
 	_animate_tail(delta, effort, swimming)
+	if active_dna.body_plan == "bell":
+		# Keep all arm sockets coupled to the contracting bell.
+		var pulse := (0.035 + 0.065 * effort) * sin(gait_phase * 1.5)
+		skeleton.scale = Vector3(1.0 - pulse, 1.0 + pulse, 1.0 - pulse) * body_size
+	if not _flexible.is_empty():
+		_bend_lag = lerpf(_bend_lag, clampf(turn_rate, -2.0, 2.0), 1.0 - exp(-delta * 4.2))
+		for strand in _flexible:
+			var sway_size: float = strand.length * (0.048 + 0.085 * effort) * (1.0 if swimming else 0.28)
+			var phase: float = gait_phase - TAIL_PHASE_SPAN if strand.tail else gait_phase + strand.phase
+			strand.skin.set_shader_parameter("flex_motion", Vector3(phase, sway_size, _bend_lag * 0.065))
 	for part in moving_parts:
 		var node: Node3D = part.node
 		var phase: float = gait_phase + part.offset
@@ -1066,7 +1197,7 @@ func animate_motion(delta: float, motion: Vector3, grounded: bool) -> void:
 		var foot: Vector3 = part.foot
 		# Probe individual toes in shallow water so one limb may gain purchase
 		# before the belly collider settles or the last fin stroke finishes.
-		if grounded or (is_submerged and absf(motion.y) < 1.5):
+		if not preview_mode and (grounded or (is_submerged and absf(motion.y) < 1.5)):
 			var neutral := node.to_global(foot)
 			var lever := neutral - global_position
 			var travel := Vector3(motion.x, 0.0, motion.z) + Vector3.UP.cross(lever) * turn_rate

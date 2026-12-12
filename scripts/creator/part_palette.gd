@@ -5,13 +5,23 @@ signal skin_chosen(kind: String)
 signal pigment_chosen(channel: String, color: Color)
 
 const CATEGORIES := {
-	"Movement": ["fin", "limb", "paddle_fin"],
-	"Senses": ["eye", "siphon", "thermal_pit"],
-	"Mouths": ["filter_mouth", "mandible"],
-	"Defense": ["plate"],
+	"Movement": ["fin", "limb", "paddle_fin", "veil_fin", "web_leg", "stilt_leg"],
+	"Senses": ["eye", "siphon", "thermal_pit", "stalk_eye", "feelers", "lure"],
+	"Mouths": ["filter_mouth", "mandible", "beak", "sucker", "grazer", "proboscis"],
+	"Shells": ["spiral_shell", "shell", "turtle", "conch", "bivalve", "limpet"],
+	"Defense": ["plate", "boss", "quills", "scute", "horns", "ruff"],
+	"Tails": ["fork_tail", "fan_tail", "whip_tail", "leaf_tail", "club_tail", "streamers"],
+	"Tentacles": ["octo_arm", "jelly_trail", "coil_arm", "ribbon_arm", "club_arm", "plume_arm"],
 }
-const LABELS := {"thermal_pit": "Thermal pit", "fin": "Hydro-fin", "paddle_fin": "Paddle fin", "limb": "Limb", "eye": "Eye", "siphon": "Siphon",
-	"plate": "Ridge plate", "mandible": "Jaw set", "filter_mouth": "Filter mouth"}
+const LABELS := {
+	"spiral_shell": "Spiral", "turtle": "Mosaic", "conch": "Conch", "bivalve": "Scallop", "limpet": "Limpet", "boss": "Buckler",
+	"fin": "Hydro-fin", "limb": "Limb", "paddle_fin": "Paddle fin", "veil_fin": "Veil fin", "web_leg": "Webbed leg", "stilt_leg": "Stilt leg",
+	"eye": "Eye", "siphon": "Siphon", "thermal_pit": "Thermal pit", "stalk_eye": "Stalk eye", "feelers": "Feelers", "lure": "Glow lure",
+	"filter_mouth": "Filter mouth", "mandible": "Jaw set", "beak": "Beak", "sucker": "Suction disc", "grazer": "Grazer", "proboscis": "Proboscis",
+	"plate": "Ridge plate", "shell": "Shell", "quills": "Quills", "scute": "Scutes", "horns": "Twin horns", "ruff": "Frill",
+	"fork_tail": "Fork tail", "fan_tail": "Fan tail", "whip_tail": "Whip tail", "leaf_tail": "Leaf tail", "club_tail": "Club tail", "streamers": "Streamers",
+	"octo_arm": "Octopus arm", "jelly_trail": "Jelly trails", "coil_arm": "Coiled arm", "ribbon_arm": "Ribbon arm", "club_arm": "Club arm", "plume_arm": "Plume arm",
+}
 
 var category := ""
 var selected_kind := ""
@@ -87,9 +97,14 @@ func _portrait(rig: CreatureRig, kind: String) -> Texture2D:
 	var camera := Camera3D.new()
 	viewport.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = bounds.size.length() * 0.92
+	camera.size = bounds.size.length() * 1.04
 	# The fin is a thin membrane. Look down onto its swept surface.
-	var direction := Vector3(0.45, 1.9, 0.4) if kind in ["fin", "paddle_fin"] else Vector3(1.1, 0.8, 1.5)
+	var direction := Vector3(0.45, 1.9, 0.4) if CreatureDNA.rig_kind(kind) == "fin" else Vector3(1.1, 0.8, 1.5)
+	if CreatureDNA.rig_kind(kind) in ["tail", "tentacle"]:
+		direction = Vector3(0.44, 2.6, 0.6)
+	if kind == "spiral_shell":
+		direction = Vector3(1.8, -0.27, 0.18)
+		camera.size *= 0.86
 	camera.position = bounds.get_center() + direction
 	camera.look_at(bounds.get_center())
 	var env := Environment.new()
@@ -173,7 +188,9 @@ func choose(kind: String) -> void:
 
 func _tile(key: String, caption: String, kinds: Array) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(116, 116)
+	var compact := category == ""
+	var height := 96 if compact else 116
+	button.custom_minimum_size = Vector2(116, height)
 	button.accessibility_name = caption
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var style := StyleBoxFlat.new()
@@ -197,12 +214,12 @@ func _tile(key: String, caption: String, kinds: Array) -> Button:
 			picture.size = Vector2(108, 85)
 		else:
 			picture.position = Vector2(1 + 43 * i, 2 + 17 * i)
-			picture.size = Vector2(70, 64)
+			picture.size = Vector2(70, 53)
 		button.add_child(picture)
 	var label := Label.new()
 	label.text = caption
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.position = Vector2(0, 88)
+	label.position = Vector2(0, height - 28)
 	label.size = Vector2(116, 23)
 	label.add_theme_font_size_override("font_size", 15)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
