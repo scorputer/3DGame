@@ -48,6 +48,13 @@ var breed_rest := 0.0
 var birth_count := 0
 var growth_meals := 4
 var offspring_dna: CreatureDNA
+var kin_dna: CreatureDNA
+var visitor_dna: CreatureDNA
+var visitor_style := -1
+var patrol_time := 0.0
+var chasing_player: CreatureRig
+var peel_direction := Vector3.ZERO
+var peel_away := 0.0
 
 
 func carries_paddle() -> bool:
@@ -63,7 +70,7 @@ const CREATURE_SCENE := preload("res://scenes/creature/creature_rig.tscn")
 
 func _ready() -> void:
 	add_to_group("shore_animals")
-	if ocean_size >= 1.0:
+	if ocean_size >= 1.0 and not get_parent().is_in_group("directed_calls"):
 		GameEventBus.social_call_emitted.connect(_on_social_call_heard)
 	GameEventBus.bio_flash_triggered.connect(_on_bio_flash_seen)
 	_spawn_dna_body()
@@ -105,6 +112,10 @@ func _spawn_dna_body() -> void:
 					"surface_angle": -0.62 if side == 1 else PI + 0.62})
 	if budding:
 		dna.parts.append({"part_id": "filter_mouth", "surface_t": 0.035, "surface_angle": 0.0})
+	if visitor_dna:
+		dna = visitor_dna
+	if kin_dna:
+		dna = kin_dna
 	if offspring_dna:
 		dna = offspring_dna
 	if not received_markings.is_empty():
@@ -134,7 +145,7 @@ func _physics_process(delta: float) -> void:
 		social_bond_timer -= delta
 
 	var nearest_player := _find_nearest_player()
-	if ocean_size < 1.0 and social_bond_timer > 0.0:
+	if social_bond_timer > 0.0:
 		for swimmer in get_tree().get_nodes_in_group("player_creatures"):
 			if str(swimmer.name) == last_caller:
 				nearest_player = swimmer
@@ -154,7 +165,12 @@ func _physics_process(delta: float) -> void:
 			# The seafloor near a distant animal can be unloaded while it sleeps.
 			velocity = Vector3.ZERO
 			return
-		if ocean_size < 1.0 and is_instance_valid(wild_target) and not wild_target.is_queued_for_deletion() and not is_sanctuary and hunt_rest <= 0.0:
+		if is_instance_valid(chasing_player):
+			state = AIState.STALK_PREDATE
+			nearest_player = chasing_player
+		elif peel_away > 0:
+			state = AIState.FORAGE
+		elif ocean_size < 1.0 and is_instance_valid(wild_target) and not wild_target.is_queued_for_deletion() and not is_sanctuary and hunt_rest <= 0.0:
 			state = AIState.STALK_PREDATE if role == "predator" else AIState.FLEE
 		elif is_instance_valid(partner) and not partner.is_queued_for_deletion():
 			state = AIState.COURT
@@ -162,7 +178,7 @@ func _physics_process(delta: float) -> void:
 			state = AIState.SOCIAL_ORBIT
 		elif greeting_left > 0.0 and dist < 7.0 and greeted == str(nearest_player.name):
 			state = AIState.GREET
-		elif ocean_size >= 1.0 and role == "predator" and not is_sanctuary and dist < 11.0:
+		elif ocean_size >= 1.0 and role == "predator" and not is_sanctuary and dist < 11.0 and not get_parent().is_in_group("directed_calls"):
 			state = AIState.STALK_PREDATE
 		elif dist < 7.5 and is_sanctuary and not paddle_carrier and (ocean_size >= 1.0 or role == "predator" or meals >= 3):
 			state = AIState.CURIOUS_INSPECT
@@ -172,7 +188,7 @@ func _physics_process(delta: float) -> void:
 		state = AIState.FORAGE
 
 	var desired_vel := Vector3.ZERO
-	var grazing := state == AIState.FORAGE and (paddle_carrier or (ocean_size < 1.0 and role == "forager" and meals < 3))
+	var grazing := visitor_style == -1 and not kin_dna and state == AIState.FORAGE and (paddle_carrier or (ocean_size < 1.0 and role == "forager" and meals < 3))
 	if grazing:
 		grazing_scan -= delta
 		if grazing_scan <= 0.0 or not is_instance_valid(grazing_target):
@@ -196,6 +212,11 @@ func _physics_process(delta: float) -> void:
 		var to_mate := (partner.position - position).slide(Vector3.UP)
 		var sideways := Vector3.UP.cross(to_mate.normalized())
 		desired_vel = (to_mate.normalized() * clampf(to_mate.length() - 0.72, -0.6, 1.0) + sideways * 0.5) * cruise_speed
+	elif is_instance_valid(chasing_player):
+		desired_vel = (chasing_player.position - position).slide(Vector3.UP).normalized() * cruise_speed
+	elif peel_away > 0.0:
+		peel_away -= delta
+		desired_vel = peel_direction * cruise_speed
 	elif state == AIState.STALK_PREDATE and nearest_player:
 		var target: Node3D = wild_target if ocean_size < 1.0 else nearest_player
 		var to_p := (target.global_position - global_position)
@@ -215,8 +236,8 @@ func _physics_process(delta: float) -> void:
 			var front := -nearest_player.camera.global_basis.z.slide(Vector3.UP).normalized()
 			offset = front * 0.9 + nearest_player.camera.global_basis.x * sin(phase * 0.6) * 0.45
 		else:
-			var angle := Time.get_ticks_msec() * 0.002
-			offset = Vector3(cos(angle), 0.0, sin(angle)) * 3.5
+			var front := -nearest_player.camera.global_basis.z.slide(Vector3.UP).normalized()
+			offset = front * 1.9 + nearest_player.camera.global_basis.x * sin(phase * 0.6) * 0.64
 		var to_orbit := (nearest_player.global_position + offset) - global_position
 		to_orbit.y = 0.0
 		desired_vel = (to_orbit.limit_length(1.0) if ocean_size < 1.0 else to_orbit.normalized()) * cruise_speed
@@ -224,6 +245,10 @@ func _physics_process(delta: float) -> void:
 		var to_p := nearest_player.global_position - global_position
 		to_p.y = 0.0
 		desired_vel = to_p.normalized() * (cruise_speed * 0.55) if to_p.length() > (1.3 if state == AIState.GREET else 3.2) else Vector3.ZERO
+	elif visitor_style >= 0 and forage_site.is_finite():
+		patrol_time += delta * (0.15 + visitor_style * 0.04)
+		var orbit := Vector3(sin(patrol_time),0.0,cos(patrol_time * 1.4)) * (0.9 if ocean_size < 1.0 else 3.0)
+		desired_vel = (forage_site + orbit - position).slide(Vector3.UP).limit_length(1.0) * cruise_speed
 	elif forage_site.is_finite():
 		var to_food := forage_site - global_position
 		to_food.y = 0.0
@@ -254,15 +279,21 @@ func _physics_process(delta: float) -> void:
 		was_chasing = chasing
 		burst_left = maxf(0.0, burst_left - delta) if chasing else 0.0
 		var effort := 0.40 * _rig_visual.active_dna.spine_length_scale
+		if state == AIState.SOCIAL_ORBIT and kin_dna:
+			effort = maxf(0.84, effort)
 		if chasing:
 			effort *= 1.60 if burst_left > 0.0 else 0.86
+		if is_instance_valid(chasing_player):
+			effort = (1.04 if burst_left > 0 else 0.76) / maxf(0.1, cruise_speed)
 		desired_vel = OceanWater.stroke(self, desired_vel * effort, delta, burst_left > 0.0)
 		ocean_flow = OceanWater.current(global_position, int(WorldSaveManager.active_world_meta.seed)) * (1.0 - ocean_size)
 		# A feeding swimmer can hold station for the final body length of a bite.
 		var hold := 0.0
 		if grazing and forage_site.is_finite():
 			hold = 1.0 - smoothstep(0.45, 2.8, position.distance_to(forage_site))
-		elif state == AIState.SOCIAL_ORBIT:
+		elif visitor_style >= 0 and state == AIState.FORAGE:
+			hold = 0.84
+		elif state == AIState.SOCIAL_ORBIT or is_instance_valid(chasing_player):
 			# A caller and respondent drift together while closing the distance.
 			var maturity := clampf(nearest_player.nutrition / CreatureRig.ADULT_NUTRITION, 0.0, 1.0)
 			ocean_flow = OceanWater.current(nearest_player.position, int(WorldSaveManager.active_world_meta.seed)) * lerpf(1.0, 0.28, maturity)
@@ -274,6 +305,10 @@ func _physics_process(delta: float) -> void:
 	_rig_visual.is_submerged = depth > -0.12
 	if ocean_size < 1.0:
 		var target_y := OceanWater.bed(global_position.x, global_position.z, int(WorldSaveManager.active_world_meta.seed)) + 0.46
+		if visitor_style == 0:
+			target_y += 0.32 + 0.19 * sin(patrol_time * 3)
+		if state == AIState.SOCIAL_ORBIT or is_instance_valid(chasing_player):
+			target_y = maxf(target_y, nearest_player.position.y)
 		velocity.y += (clampf((target_y - global_position.y) * 8.0, -5.0, 5.0) - 4.0 * velocity.y) * delta
 	elif _rig_visual.is_submerged:
 		velocity.y += (clampf((depth - 0.28) * 9.0, -8.0, 8.0) - velocity.y * 3.0) * delta
@@ -300,7 +335,7 @@ func perceives(point: Vector3, radius: float, target: CollisionObject3D = null) 
 
 func can_answer() -> bool:
 	var rules := WorldSaveManager.active_ruleset
-	if is_queued_for_deletion() or (role != "forager" and (rules == null or not rules.zero_punishment_sandbox)):
+	if is_instance_valid(chasing_player) or peel_away > 0.0 or is_queued_for_deletion() or (role != "forager" and (rules == null or not rules.zero_punishment_sandbox)):
 		return false
 	return ocean_size >= 1.0 or (not is_instance_valid(wild_target) and stun_timer <= 0.0 and not is_instance_valid(partner))
 
@@ -346,7 +381,7 @@ func _pick_new_wander() -> void:
 func eat_spore() -> void:
 	feeding_pause = 1.0
 	meals = mini(3, meals + 1)
-	if offspring_dna and growth_meals < 4:
+	if offspring_dna and growth_meals < 4 and ocean_size < 1.0:
 		growth_meals += 1
 		var old_size := ocean_size
 		ocean_size = 0.10 + 0.04 * growth_meals
@@ -359,7 +394,7 @@ func can_mate_player() -> bool:
 
 
 func ready_to_breed() -> bool:
-	return role == "forager" and meals >= 2 and growth_meals >= 4 and breed_rest <= 0.0 and stun_timer <= 0.0 and retreat_seconds <= 0.0 and not is_instance_valid(wild_target) and not is_queued_for_deletion()
+	return not visitor_dna and not kin_dna and role == "forager" and meals >= 2 and growth_meals >= 4 and breed_rest <= 0.0 and stun_timer <= 0.0 and retreat_seconds <= 0.0 and not is_instance_valid(wild_target) and not is_queued_for_deletion()
 
 
 func end_courtship() -> void:
@@ -382,6 +417,8 @@ func history() -> Dictionary:
 	var record := {"position": [position.x, position.y, position.z], "memory": vent_memory.duplicate(),
 		"received_markings": received_markings, "acquaintances": acquaintances.duplicate(), "meals": meals, "breed_rest": breed_rest,
 		"birth_count": birth_count, "budding": budding, "paddle_carrier": paddle_carrier}
+	if kin_dna:
+		record.kin_dna = kin_dna.to_dict()
 	if offspring_dna:
 		record.offspring_dna = offspring_dna.to_dict()
 		record.growth_meals = growth_meals
@@ -401,6 +438,8 @@ func restore_history(record: Dictionary) -> void:
 	birth_count = int(record.get("birth_count", 0))
 	budding = bool(record.get("budding", budding))
 	paddle_carrier = bool(record.get("paddle_carrier", paddle_carrier))
+	if record.has("kin_dna"):
+		kin_dna = CreatureDNA.from_dict(record.kin_dna)
 	if record.has("offspring_dna"):
 		offspring_dna = CreatureDNA.from_dict(record.offspring_dna)
 		growth_meals = int(record.growth_meals)

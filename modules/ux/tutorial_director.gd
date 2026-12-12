@@ -47,7 +47,7 @@ func _configure_adaptive_steps() -> void:
 	if WorldSaveManager.in_ocean():
 		steps = [
 			{"id": "feed", "title": "First waters", "instruction": "Let the current carry you to green food. Steer with WASD or drag. R / V changes depth.", "target": 3},
-			{"id": "call", "title": "Other swimmers", "instruction": "Tap Call or press C. Follow the pale ripple toward the swimmer that answers.", "target": 1},
+			{"id": "call", "title": "Other swimmers", "instruction": "Tap Greet for friendship and DNA. Follow the ripple to the swimmer.", "target": 1},
 			{"id": "done", "title": "Open ocean", "instruction": "Feeding grows your body and strengthens your swimming stroke.", "target": 1},
 		]
 		_beacon.hide()
@@ -78,7 +78,7 @@ func _configure_adaptive_steps() -> void:
 		steps.append({
 			"id": "call",
 			"title": "3. Symbiotic Bonding (%s)" % ("Sanctuary" if is_sanctuary else "Co-Evolution"),
-			"instruction": "Press [C] near a luminous forager to emit a Social Call and form a bond.",
+			"instruction": "Tap Greet to meet a nearby swimmer. Call mate attracts your own lineage.",
 			"target": 1,
 		})
 

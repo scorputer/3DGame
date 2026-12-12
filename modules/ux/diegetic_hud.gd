@@ -38,9 +38,11 @@ func _on_desiccation(_actor_id: String, hydration: float, drain: float, on_land:
 func _on_vitals(_actor_id: String, hp: float, hydration: float, atp: float, ep: int) -> void:
 	if vitals_label:
 		vitals_label.text = "HP: %d%% | Hydration: %d%% | ATP: %d%% | EP: %d" % [int(hp), int(hydration), int(atp), ep]
-		if WorldSaveManager.in_ocean():
-			var rig := get_parent().get_parent().get_node_or_null("Players/" + _actor_id) as CreatureRig
-			if rig:
+		var rig := get_parent().get_parent().get_node_or_null("Players/" + _actor_id) as CreatureRig
+		if rig:
+			if rig.active_dna and rig.active_dna.generation > 1:
+				vitals_label.text += "  |  Gen %d" % rig.active_dna.generation
+			if WorldSaveManager.in_ocean():
 				vitals_label.text += "  |  Body growth %d%%" % roundi(100.0 * rig.nutrition / CreatureRig.ADULT_NUTRITION)
 
 

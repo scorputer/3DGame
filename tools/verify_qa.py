@@ -15,7 +15,9 @@ ENGINE_ERROR = re.compile(r"^\s*(?:SCRIPT ERROR|SHADER ERROR|ERROR):", re.M)
 EXPECTED_CAPTURES = {
     "creator_matrix": (
         "00_baseline_scales", "palette_categories", "skin_palette", "palette_options", "paddle_fin",
-        "chitin_after_input", "01_mucous_tadpole_3seg",
+        "example_octopus", "example_moon_jelly", "example_sea_star", "example_tide_snail",
+        "parts_movement", "parts_senses", "parts_defense", "parts_shells", "parts_tails",
+        "parts_tentacles", "parts_mouths", "chitin_after_input", "01_mucous_tadpole_3seg",
         "02_scales_swimmer_8seg", "03_chitin_armored_16seg",
         "04_biolum_serpent_24seg", "05_feathers_glider_10seg",
         *(f"stress_{skin}_{girth:03d}"
@@ -179,7 +181,10 @@ def main():
         output, env, r"=== WORLD PROP CLEARANCE: [1-9]\d* passed, 0 failed ===",
     )
     extra_gates = []
-    for scene, marker in (("creature_framing", "FRAMING"),
+    for scene, marker in (("body_plans", "BODY PLANS"),
+                          ("life_cycle", "LIFE CYCLE"),
+                          ("inheritance", "INHERITANCE"),
+                          ("creature_framing", "FRAMING"),
                           ("ocean_encounters", "OCEAN ENCOUNTERS"),
                           ("first_swim", "FIRST SWIM"),
                           ("torso_sculpt", "TORSO SCULPT"),
@@ -204,6 +209,13 @@ def main():
         output, env, r"=== HABITAT SANDBOX LOBBY: [1-9]\d* passed, 0 failed ===",
     )
     passed = passed and rendered_habitat and (output / "habitat-sandbox-portrait.png").is_file()
+    rendered_pointer = run(
+        "rendered-pointer", [GODOT, "--rendering-method", "gl_compatibility",
+                             "--audio-driver", "Dummy", "--fixed-fps", "60",
+                             "res://tests/desktop_movement.tscn", "--", "--capture-pointer"],
+        output, env, r"=== DESKTOP MOVEMENT: [1-9]\d* passed, 0 failed ===",
+    )
+    passed = passed and rendered_pointer and (output / "selected-hatchling.png").is_file()
     for name, scene, summary in (
         ("creator", "visual_creator_qa", "VISUAL CONTROLS QA"),
         ("biome", "visual_qa_bench", "BIOME VISUAL QA"),
@@ -216,7 +228,7 @@ def main():
                  rf"=== {summary} SUMMARY: [1-9]\d* passed, 0 failed ===")
         passed = passed and ok
     if os.environ.get("GITHUB_ACTIONS") or os.environ.get("LUCA_RECORD_REPLAY"):
-        for replay, marker in (("courtship", "COURTSHIP"), ("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
+        for replay, marker in (("bodies", "BODIES"), ("inheritance", "INHERITANCE"), ("courtship", "COURTSHIP"), ("chase", "CHASE"), ("encounters", "ENCOUNTERS"), ("ocean", "OCEAN"), ("editor", "EDITOR"), ("shoreline", "SHORELINE"), ("vent", "SHELF")):
             clip = output / f"{replay}.mp4"
             recorded = run(
                 f"{replay}-replay",

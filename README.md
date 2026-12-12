@@ -11,8 +11,21 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 
 ## Quickstart in Godot 4.7.2
 1. Unzip and import `project.godot` in **Godot 4.7.2-stable**.
-2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Social Call, `F` Bio-Flash).
+2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Call mate or greet when budding, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
+
+### Android editor
+
+Run `python3 tools/package_android_editor.py LUCA-Android.zip` in a checkout to package the committed game. The ZIP contains project.godot at the root with Compatibility rendering selected, all game scripts and assets, and no desktop import cache. Extract into a fresh folder, select **Import** in the Android editor, open **project.godot**, wait for the first import and press **Play** in landscape orientation.
+
+## Try a body plan
+
+Open the free Creature Lab from the lobby. Under **Try a body plan**, pick **Tide snail**, **Octopus**, **Moon jelly** or **Sea star**. Switch between drafts freely during this Lab visit. **Return to my creature** restores your original draft. Save the design you want to keep before leaving. The examples stay out of Discovery to preserve lineage costs and unlocks.
+
+- **Preview swim** animates the draft. Touch the creature to pause and sculpt.
+- Open **Shells** and try a spiral, dome, mosaic, conch, scallop or limpet cap. Compare armor, thrust and energy use. Choose **Defense** for smaller plates and spines.
+- **Tentacles** has six flexible options, including a sucker-lined arm and a cluster of fine trails. Drag one onto the body. Mirror pairs share an edit.
+- **Sea star** starts with five rays. Adjust the two sliders for 3–9 arms and reach. Attach parts on the center or on an arm. **Moon jelly** uses a pulsing bell. These two radial plans use surface controls in place of spine handles.
 
 ## Early Ocean
 
@@ -22,11 +35,23 @@ original habitat. The Lab preview also uses the selected starting habitat.
 Choose **Devonian Shore** for the amphibious terrain.
 
 The hatchling starts in a current that leads through a small feeding patch.
-WASD or a one-finger drag steers. On desktop, **right-click in the world**
-to enter mouse steering with a rear camera. Move the mouse to turn, use
-**W/S** to move forward/backward and **A/D** to strafe. Keys combine, so
-**W+D** swims diagonally. **Esc** or another right-click restores the regular
-camera and keyboard controls. Mouse wheel zoom still works in either mode.
+WASD or a one-finger drag steers. Desktop controls work in both habitats.
+
+- **Left-drag** in the world to move. Release to coast.
+- **Left-click your creature** to show mint brackets, then **right-click the
+  seabed or shore** to travel to the gold marker. Right-click again to redirect.
+  The creature keeps its swimming depth and slows on approach. Orders limit
+  the current to half of swim speed so even a hatchling can make headway.
+  Full drift resumes on arrival. The creature looks for a short detour on
+  either side of a rock. If both sides are blocked, it stops and stays
+  selected. Right-click a closer waypoint to guide it through tighter spaces.
+- **WASD or left-drag** takes over while keeping the creature selected.
+  **Esc** or a click on empty ground cancels the order and clears selection.
+- **Right-click with nothing selected** to steer from behind the creature.
+  Move the mouse to turn and hold the left button to travel. **W/S** moves
+  forward/backward and **A/D** strafes. Keys combine for diagonal movement.
+  **Esc** or another right-click releases the cursor. Scroll to zoom.
+
 Hold **R** or **V**, or the on-screen arrows,
 to rise or descend. Collecting food increases physical size, swimming speed and
 resistance to drift. **Save World** stores growth and depth along with position
@@ -37,7 +62,7 @@ direction. Growth and current response use gameplay scales.
 ### Finding a swimmer and reading its pace
 
 Two wild foragers feed within sight of a fresh ocean hatch. In an existing
-ocean, press **C** or tap **Call**. A pale ripple follows the closest animal
+ocean, tap **Greet**. A pale ripple follows the closest animal
 that answers. At the edge of the view, a chevron points toward it. The
 respondent swims toward you. A frightened or courting animal can decline.
 The blue-white ring on the thermal sense dial still indicates your home vent.
@@ -64,8 +89,7 @@ spaced chimneys farther out retain their locations when you return.
 
 In **Co-Evolutionary Web** and **Darwinian Crucible**, look for a plated hunter
 turning toward a nearby swimmer and the forager breaking away. **Sanctuary**
-is the quieter habitat for watching families. Use **Call** or **C** near a
-forager. Give it time to finish its response before calling again. On a later
+is the quieter habitat for watching families. Use **Greet** near a forager. Give it time to finish its response before calling again. On a later
 visit, a familiar animal swims up to greet you.
 
 Watch a food patch. Two well-fed wild foragers can approach and circle before
@@ -124,24 +148,58 @@ skin retains the placement. The Lab holds the creature still for precise placeme
 
 ### Meeting and mating
 
-Use **Call** and approach the replying animal. The first close greeting with each
-individual earns **6 EP** once per lineage in that world. A brief two-creature
-camera shot returns to your previous view. Pinch to take control sooner.
-Your first exchange samples a random pigment the donor actually expresses.
-Later first meetings have a 35% chance to share an uncollected pigment.
-The donor receives your markings. In the Lab, choose **Skin → Exchanged pigments**
-and tap a swatch to apply it to the selected color channel. In Discovery, an
-exchange with a paddle carrier can also teach that specialization.
+Tap **Greet** to invite a different species. The first close meeting with each
+swimmer earns **6 EP** once per lineage in that world. A friendly forager
+remembers you. A close-up and banner show the result. Pinch or scroll to
+return to your camera. When a donor has a new pigment, the two of you
+exchange markings. Choose a collected swatch in **Skin → Exchanged pigments**.
+A paddle carrier can also teach that specialization in Discovery.
 
-In **Discovery**, tap **Find mate**. When a receptive adult forager arrives,
-tap **Mate** and stay close for the short courtship. Then choose **Evolution Lab**.
-The offspring inherits the lineage and its mate's glow. Both parents are
-recorded in its DNA. The **Hatch** button shows upgrade cost and available EP.
-Each added part costs its listed price, including each member of a mirrored
-pair. A more expensive skin costs the difference. Reshaping and recoloring
-are free. **Return to world** discards the draft and keeps the visit for later.
-Hatching spends the EP, consumes the visit, and starts the offspring small.
-Free Play keeps the Lab available at any time.
+Tap **Call mate** or press **C**. A related adult with the same body plan
+answers when available. Once **Mate** appears, tap it and stay close for
+0.7 seconds. For asexual reproduction, select **Bud alone** when starting a
+new Discovery world or **Budding** in the Free Play Creator. **Bud** then
+takes 0.55 seconds and needs no partner. **C** greets other swimmers in this mode.
+
+**An offspring has arrived!** announces a saved visit. The Creator opens
+automatically. Watch the cells divide and your inherited body emerge, or tap
+to edit immediately. A paired child inherits the other parent's glow and
+both parental hashes. A bud records one parent. **Hatch** continues play as
+your customized youngster. **Return to world** keeps the parent and the visit,
+discarding any draft edits. Select **Evolution Lab** to try again.
+
+In Discovery, **Hatch** shows upgrade costs and available EP. Each added
+part costs its listed price, including each member of a mirrored pair.
+A more expensive skin costs the difference. Reshaping and recoloring
+are free. Free Play edits cost no EP and its regular Lab is always available.
+
+### Family traits
+
+The family panel appears beside the offspring when the parts grid shows its
+categories. Tap the swatches below each parent to choose body pigment,
+markings, glow, girth, star reach, shell pattern or tentacle length. Only
+different, compatible traits appear. Switching traits costs no EP. Parts,
+mounts and symmetry stay on the player's original body plan.
+
+One alternative per trait can skip a generation. A third column appears
+when a grandparent contributed a trait neither adult displays. The initial
+mix is saved at conception. Leaving the editor and returning restores that
+same mix. A bud copies a single parent.
+
+When neither adult has an adaptation, each birth has a one-in-five chance
+of a new one. Keep or decline it before hatching. Streamlined increases
+swimming speed by 10%, Endurance lowers sprint ATP costs by 15%, and
+Moisture seal reduces water loss on land by 25%. A retained adaptation
+passes to the next child. Effects never stack.
+
+### Wildlife and gentle chases
+
+Look for jellies, shelled grazers, tentacled scouts, sea stars and orange
+Ember darts. A world's seed determines which visitors you meet as you travel.
+In Balanced and Darwinian worlds, a predator can give chase. In Free Play
+Sanctuary, enable **Chases** to try this. Swim away at ordinary speed or change
+depth. Only one pursues you at a time. It breaks off after 3.6 seconds at most
+or one harmless bump, with at least ten seconds before another pursuit.
 
 **Music** switches on *First Waters*, a looping ambient score. The setting
 carries between the Lab and the world. Calls, replies and exchange chimes play

@@ -67,15 +67,22 @@ func run() -> void:
 	await _ticks(16 * 60)
 	Input.action_release("move_forward")
 	# A real adult contact, then sustained courtship, through the HUD controls.
-	var mate: AICreatureAgent = world.entities_root.get_node("animal_1")
+	var neighbor: AICreatureAgent = world.entities_root.get_node("animal_1")
 	for animal in get_tree().get_nodes_in_group("shore_animals"):
 		animal.global_position = rig.global_position + Vector3(25, 0, 23)
-	mate.global_position = rig.global_position + Vector3(0.55, 0, -0.3)
-	mate.end_courtship()
-	mate.breed_rest = 0.0
+	neighbor.global_position = rig.global_position + Vector3(0.55, 0, -0.3)
 	WorldSaveManager.active_ruleset = preload("res://resources/ecology/sanctuary_diversity.tres")
 	world.lab_button.pressed.emit()
-	await _ticks(5)
+	var mate: AICreatureAgent = world._approaching
+	if not is_instance_valid(mate):
+		checks.assert_true(false, "A real relative answers")
+		await _finish()
+		return
+	checks.assert_true(mate != neighbor and mate._rig_visual.active_dna.lineage_id == rig.active_dna.lineage_id, "A stranger is never selected just for being closer")
+	for tick in range(210):
+		if world.lab_button.text == "Mate":
+			break
+		await _ticks(1)
 	checks.assert_true(tree.current_scene == world and world.lab_button.text == "Mate", "A call earns contact but cannot open the Discovery Lab")
 	var balance := rig.evolution_points
 	var parent_hash := rig.active_dna.recompute_hash()
@@ -84,18 +91,29 @@ func run() -> void:
 	await _ticks(4)
 	mate.global_position += Vector3(8, 0, 0)
 	await _ticks(3)
-	checks.assert_true(world._visit.is_empty() and world.lab_button.text == "Find mate", "Separating interrupts courtship without a visit")
+	checks.assert_true(world._visit.is_empty() and world.lab_button.text == "Call mate", "Separating interrupts courtship without a visit")
 	mate.global_position = rig.global_position + Vector3(0.45, 0, -0.2)
 	world.lab_button.pressed.emit()
 	await _ticks(4)
 	world.lab_button.pressed.emit()
 	await _ticks(108)
 	checks.assert_true(world.lab_button.text == "Evolution Lab" and not world._visit.is_empty(), "Completed courtship opens one saved evolution visit")
-	world.lab_button.pressed.emit()
-	if not await _expect_scene("open Evolution Lab", LAB):
+	checks.assert_true(world._banner.visible and world._banner.title.text == "An offspring has arrived!", "Birth is announced before the scene changes")
+	if not await _expect_scene("automatic Evolution Lab", LAB):
 		return
 	var lab := tree.current_scene
+	await _ticks(53)
+	checks.assert_true(lab._reveal != null and lab._reveal.progress > 0 and lab._reveal.progress < 1 and lab.rig.skeleton.visible, "The inherited body grows into view")
+	lab._on_spawn_world_pressed()
+	checks.assert_true(tree.current_scene == lab, "Cannot spend a visit while the embryo grows")
+	await _ticks(125)
+	checks.assert_true(lab._reveal == null and not lab.rig.preview_swim and lab.rig.skeleton.visible, "Growth ends in an editable, still offspring")
 	var draft := lab.working_dna as CreatureDNA
+	var original_mix := draft.to_dict()
+	checks.assert_true(lab.family and lab.family.visible and lab.family.buttons.has("base_color_hex"), "Paired offspring display selectable family traits")
+	checks.assert_true(draft.generation == 2 and draft.biolum_color_hex == WorldSaveManager.load_player_state("peer_1").evolution_visit.mate_dna.biolum_color_hex, "Preview uses the actual saved mate")
+	lab.family.buttons.base_color_hex[1].pressed.emit()
+	checks.assert_true(draft.base_color_hex != original_mix.base_color_hex and draft.upgrade_quote(lab._parent_dna).cost == 0, "Switching an inherited color is free")
 	var hatch := lab.find_child("SpawnWorldBtn") as Button
 	for i in range(10):
 		draft.parts.append({"part_id": "plate"})
@@ -112,6 +130,14 @@ func run() -> void:
 	if not await _expect_scene("reopen Evolution Lab", LAB):
 		return
 	lab = tree.current_scene
+	checks.assert_true(lab.working_dna.to_dict() == original_mix, "Reopening restores the exact birth roll without discarded edits")
+	for down in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.position = Vector2(620, 345)
+		touch.pressed = down
+		get_viewport().push_input(touch, true)
+		await _ticks(2)
+	checks.assert_true(lab._reveal == null and lab.rig.skeleton.visible and not lab.rig.preview_swim, "One touch skips the sequence without losing the offspring")
 	lab.palette.buttons["Movement"].pressed.emit()
 	checks.assert_true(lab.palette.buttons.has("paddle_fin"), "Earned fin shown after in-world Lab button")
 	lab.palette.buttons["paddle_fin"].pressed.emit()
@@ -136,7 +162,7 @@ func run() -> void:
 	world = tree.current_scene
 	rig = world.get_node("Players/1")
 	checks.assert_true(WorldSaveManager.part_available("paddle_fin", rig.active_dna) and rig.active_dna.parts.size() == 7, "Resume restores anatomy and discovery")
-	checks.assert_true(world.lab_button.text == "Find mate" and rig.evolution_points == balance - 36, "Reload cannot spend the same visit twice")
+	checks.assert_true(world.lab_button.text == "Call mate" and rig.evolution_points == balance - 36, "Reload cannot spend the same visit twice")
 	world.get_node("CanvasLayer/HudPanel/LobbyButton").pressed.emit()
 	if not await _expect_scene("return to lobby for Free Play", MENU):
 		return

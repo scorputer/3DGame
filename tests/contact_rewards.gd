@@ -37,7 +37,7 @@ func _run() -> void:
 	var genes := [donor.base_color_hex, donor.highlight_color_hex, donor.biolum_color_hex]
 	var initial := player.evolution_points
 	var zoom := player.camera.fov
-	world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
+	world.get_node("CanvasLayer/HudPanel/GreetButton").pressed.emit()
 	await _ticks(4)
 	checks.assert_true(events.is_empty() and player.evolution_points == initial and player.camera.current, "A distant reply alone gives no EP or close-up")
 	friend.global_position = player.global_position + Vector3(0.64, 0.04, -0.23)
@@ -52,7 +52,7 @@ func _run() -> void:
 	var clear := get_viewport().get_visible_rect().grow_individual(-10, -115, -10, -60)
 	for pos in [player.position + Vector3.UP * player.body_size, friend.position + Vector3.UP * friend.ocean_size]:
 		checks.assert_true(not lens.is_position_behind(pos) and clear.has_point(lens.unproject_position(pos)), "Each participant is visible above the HUD in the close-up")
-	world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
+	world.get_node("CanvasLayer/HudPanel/GreetButton").pressed.emit()
 	await _ticks(175)
 	checks.assert_true(player.camera.current and player.camera.fov == zoom and events.size() == 1, "The original view returns and repeated calls do not farm EP")
 	var music_button: CheckButton = world.get_node("CanvasLayer/HudPanel/MusicButton")
@@ -70,7 +70,7 @@ func _run() -> void:
 	checks.assert_eq(friend.received_markings, player.active_dna.highlight_color_hex, "Wild markings survive loading a saved world")
 	checks.assert_eq(WorldSaveManager.shared_pigments(player.active_dna), swatches, "Unlocked samples survive loading")
 	friend.position = player.position + Vector3(0.55, 0, -0.12)
-	world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
+	world.get_node("CanvasLayer/HudPanel/GreetButton").pressed.emit()
 	await _ticks(4)
 	checks.assert_true(events.size() == 2 and events.back()[0] == 0 and player.evolution_points == initial + 6, "Reloading a familiar individual cannot produce another first-meeting award")
 	var pinch := InputEventMagnifyGesture.new()

@@ -1,4 +1,5 @@
 extends RefCounted
+const Heredity := preload("res://resources/creature/inheritance.gd")
 ## The nearby population shares a perception tick. Movement stays on physics frames.
 ## A meal funds reproduction. Danger interrupts courtship and disperses foragers.
 const STEP := 0.4
@@ -20,7 +21,7 @@ func update(delta: float, entities: Node3D, player: CreatureRig, records: Dictio
 			animals.append(node)
 	var rules := WorldSaveManager.active_ruleset
 	if rules and rules.allow_predatory_extraction and not rules.zero_punishment_sandbox:
-		_find_prey(animals, player)
+		_find_prey(animals)
 	var newborn_sites := PackedVector3Array()
 	for animal in animals:
 		if not animal.ready_to_breed():
@@ -62,9 +63,9 @@ func update(delta: float, entities: Node3D, player: CreatureRig, records: Dictio
 				newborn_sites.append(_birth(animal, mate, entities, records))
 
 
-func _find_prey(animals: Array[AICreatureAgent], player: CreatureRig) -> void:
+func _find_prey(animals: Array[AICreatureAgent]) -> void:
 	for hunter in animals:
-		if hunter.role != "predator" or hunter.hunt_rest > 0.0 or hunter.stun_timer > 0.0:
+		if hunter.role != "predator" or hunter.visitor_style >= 0 or is_instance_valid(hunter.chasing_player) or hunter.hunt_rest > 0.0 or hunter.stun_timer > 0.0:
 			continue
 		var best := SIGHT
 		var target: Node3D
@@ -75,8 +76,6 @@ func _find_prey(animals: Array[AICreatureAgent], player: CreatureRig) -> void:
 			if distance < best and hunter.perceives(prey.position + Vector3.UP * prey.ocean_size, SIGHT, prey):
 				target = prey
 				best = distance
-		if hunter.position.distance_to(player.position) < best and hunter.perceives(player.position + Vector3.UP * player.body_size, SIGHT, player):
-			target = player
 		hunter.wild_target = target
 		if target is AICreatureAgent and (not is_instance_valid(target.wild_target) or target.position.distance_to(hunter.position) < target.position.distance_to(target.wild_target.position)):
 			target.wild_target = hunter
@@ -92,14 +91,11 @@ func _birth(parent: AICreatureAgent, mate: AICreatureAgent, entities: Node3D, re
 	baby.scale = Vector3.ONE * baby.ocean_size
 	baby.cruise_speed *= baby.ocean_size
 	var first := parent._rig_visual.active_dna
-	var dna := first.duplicate(true) as CreatureDNA
-	dna.parent_hashes = PackedStringArray([first.genome_hash])
+	var second: CreatureDNA = mate._rig_visual.active_dna if mate else null
+	var seed_value := hash([int(WorldSaveManager.active_world_meta.get("seed", 0)), str(baby.name)])
+	var dna := Heredity.conceive(first, second, seed_value)
+	dna.budding = parent.budding
 	if mate:
-		var second := mate._rig_visual.active_dna
-		dna.parent_hashes.append(second.genome_hash)
-		dna.base_color_hex = "#" + Color(first.base_color_hex).lerp(Color(second.base_color_hex), 0.5).to_html(false)
-		dna.highlight_color_hex = second.highlight_color_hex
-		dna.spine_length_scale = (first.spine_length_scale + second.spine_length_scale) * 0.5
 		if mate.carries_paddle():
 			for part in dna.parts:
 				if part.part_id == "fin":

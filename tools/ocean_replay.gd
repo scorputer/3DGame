@@ -25,7 +25,7 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	frame += 1
 	if frame == 70:
-		world.get_node("CanvasLayer/HudPanel/CallButton").pressed.emit()
+		world.get_node("CanvasLayer/HudPanel/GreetButton").pressed.emit()
 		answered = is_instance_valid(world._echo.respondent)
 	if frame == 232:
 		player.touch_navigation.movement = Vector2(0.48, -0.32)

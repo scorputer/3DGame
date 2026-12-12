@@ -28,6 +28,11 @@ func _ready() -> void:
 	GameEventBus.species_encountered.connect(func(_actor, _species, attitude):
 		if attitude == "symbiotic_bond":
 			_enqueue_tone(730.0, 475.0, 0.32, 0.24))
+	GameEventBus.offspring_arrived.connect(func():
+		var chord := [392.0, 493.88, 587.33, 783.99, 987.77]
+		for i in range(chord.size()):
+			_enqueue_tone(chord[i],chord[i],0.56,i*0.125))
+	GameEventBus.predator_bumped.connect(func(): _enqueue_tone(190.0, 94.0, 0.20))
 	GameEventBus.close_encounter.connect(func(_actor, ep, pigment):
 		_enqueue_tone(329.63, 329.63, 0.32)
 		if ep > 0:

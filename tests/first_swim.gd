@@ -73,7 +73,7 @@ func _resume_contact() -> void:
 	add_child(world)
 	player = world.get_node("Players/1")
 	await _ticks(6)
-	var call_button := world.get_node("CanvasLayer/HudPanel/CallButton") as Button
+	var call_button := world.get_node("CanvasLayer/HudPanel/GreetButton") as Button
 	call_button.pressed.emit()
 	var echo: Control = world._echo
 	checks.assert_true(echo.visible and is_instance_valid(echo.respondent), "A distant resumed ocean has a real animal in earshot")

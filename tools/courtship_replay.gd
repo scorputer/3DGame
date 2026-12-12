@@ -48,6 +48,8 @@ func _run() -> void:
 	world.get_node("TutorialDirector").skip_tour()
 	OceanScore.set_music(true)
 	await _frames(18)
+	await _press(world._greet)
+	await _frames(84)
 	await _press(world.lab_button)
 	for i in range(150):
 		if world.lab_button.text == "Mate":
@@ -66,14 +68,14 @@ func _run() -> void:
 		print("Courtship replay stopped at ", tree.current_scene.name)
 		await _finish(false)
 		return
-	await _frames(22)
-	await _press(world.lab_button)
-	await _frames(12)
+	await tree.scene_changed
+	await _frames(5)
 	var lab = tree.current_scene
-	if not lab.has_method("place_surface"):
+	if not lab.has_method("place_surface") or lab._reveal == null:
 		print("Courtship replay stopped at ", tree.current_scene.name)
 		await _finish(false)
 		return
+	await _frames(90)
 	await _press(lab.palette.buttons["Movement"])
 	await _press(lab.palette.buttons["limb"])
 	var site := lab.get_node("StudioCamera") as Camera3D
@@ -97,6 +99,6 @@ func _run() -> void:
 	var state := WorldSaveManager.load_player_state("peer_1")
 	var balance := int(state.ep)
 	await _press(hatch)
-	await _frames(16)
+	await _frames(48)
 	var player := tree.current_scene.get_node_or_null("Players/1") as CreatureRig
 	await _finish(player != null and int(WorldSaveManager.load_player_state("peer_1").ep) == balance - 30 and player.active_dna.parent_hashes.size() == 2 and player.active_dna.parts.size() == 7)
