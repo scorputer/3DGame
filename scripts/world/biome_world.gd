@@ -1,4 +1,5 @@
 extends Node3D
+const Heredity := preload("res://resources/creature/inheritance.gd")
 ## Active 3D Biome World integrating Track 2 (DevonianTidalShore), Track 3 (Geysers, Spores, AI),
 ## Track 5 (DiegeticHUD), and Track 6 (BioAcousticSynth) via GameEventBus.
 
@@ -567,11 +568,18 @@ func _tick_courtship(delta: float, player: CreatureRig) -> void:
 		return
 	var dna := player.active_dna
 	var visit := {"lineage": dna.lineage_id, "parent": dna.recompute_hash(), "budding": dna.budding}
+	var donor: CreatureDNA
 	if not dna.budding:
-		var donor := _mate._rig_visual.active_dna
+		donor = _mate._rig_visual.active_dna
 		visit.mate = donor.recompute_hash()
-		visit.glow = donor.biolum_color_hex
+		visit.mate_dna = donor.to_dict()
 		_mate.breed_rest = 12.0
+	# Freeze a single roll in the same save as the visit. Revisiting the
+	# editor, quitting or importing a shape must never re-roll an offspring.
+	var birth_seed := hash([int(WorldSaveManager.active_world_meta.get("seed", 0)), visit.parent, visit.get("mate", ""), dna.generation])
+	var offspring := Heredity.conceive(dna, donor, birth_seed)
+	visit.child = offspring.to_dict()
+	visit.mutated = not offspring.adaptation.is_empty() and dna.adaptation.is_empty() and (not donor or donor.adaptation.is_empty())
 	_visit = visit
 	if not _save_world(false):
 		_visit = {}
@@ -585,6 +593,8 @@ func _tick_courtship(delta: float, player: CreatureRig) -> void:
 	GameEventBus.offspring_arrived.emit()
 	var reward := "Budding complete" if dna.budding else "Mating complete"
 	reward += "  ·  %d EP available" % player.evolution_points if WorldSaveManager.in_discovery() else "  ·  Free editing"
+	if visit.mutated:
+		reward = "New mutation  ·  " + CreatureDNA.ADAPTATIONS[offspring.adaptation][0]
 	_announce("An offspring has arrived!", reward, true)
 	_update_mate_button()
 

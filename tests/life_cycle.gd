@@ -76,7 +76,11 @@ func _run() -> void:
 	await _ticks(75)
 	checks.assert_true(lab.rig.skeleton.transform.is_finite() and lab.rig.skeleton.scale.length() > small * 2.0, "A bell body grows with stable transforms")
 	await _ticks(65)
-	checks.assert_true(lab._reveal == null and lab.working_dna.body_plan == "bell" and lab.working_dna.recompute_hash() == original_hash, "The parent shape survives the reveal unchanged")
+	var expected := copy.duplicate(true) as CreatureDNA
+	expected.parent_hashes = PackedStringArray([original_hash])
+	expected.adaptation = saved.evolution_visit.child.get("adaptation", "")
+	checks.assert_true(lab._reveal == null and lab.working_dna.body_plan == "bell" and lab.working_dna.recompute_hash() == expected.recompute_hash(), "Budding preserves all anatomy and adds only ancestry and the saved mutation")
+	checks.assert_true(lab.family != null and lab.family.buttons.is_empty() and lab.working_dna.generation == 2, "Budding never displays a second parent's traits")
 	var hatch := lab.find_child("SpawnWorldBtn") as Button
 	checks.assert_true(not hatch.disabled and hatch.text == "Hatch offspring", "Free Play lets the offspring hatch at no cost")
 	lab.working_dna.base_color_hex = "#bb5da0"

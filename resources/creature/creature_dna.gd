@@ -97,6 +97,21 @@ const SKIN_CATALOG := {
 @export var lineage_id: String = ""
 @export var budding := false
 @export var parent_hashes: PackedStringArray = PackedStringArray()
+## Pedigree is kept outside the expressed genome, like lineage_id.
+@export var generation := 1
+@export var recessive: Dictionary = {}
+@export var shell_pattern := 0
+@export var adaptation := ""
+const ADAPTATIONS := {
+	"streamlined": ["Streamlined", "10% faster swimming"],
+	"stamina": ["Endurance", "15% less ATP per sprint"],
+	"seal": ["Moisture seal", "25% less water loss on land"],
+}
+const SHELL_NAMES := ["Amber", "Lagoon", "Plum", "Ember"]
+const SHELL_COLORS := [
+	["#deb06e", "#85342b"], ["#8fe5ce", "#194e6d"],
+	["#f1bcde", "#682e74"], ["#ffdb89", "#b83435"],
+]
 
 @export_group("Morphology")
 @export var body_plan := "spine"
@@ -205,6 +220,11 @@ func compute_derived_stats() -> Dictionary:
 			com_bias += float(off[0])
 
 	var water_speed_mult := clampf(1.15 - maxf(0.05, drag) * 0.65, 0.55, 1.35)
+	var resistance := float(skin.get("desiccation_res", 0.15))
+	match adaptation:
+		"streamlined": water_speed_mult *= 1.10
+		"stamina": sprint_atp *= 0.85
+		"seal": resistance = 1.0 - 0.75 * (1.0 - resistance)
 	var land_speed_mult: float = clampf(0.38 + (grip / 52.0) + float(skin.get("friction", 0.2)) * 0.4, 0.4, 1.45)
 
 	return {
@@ -213,13 +233,13 @@ func compute_derived_stats() -> Dictionary:
 		"armor": clampf(armor, 0.0, 88.0),
 		"bite": maxf(5.0, bite),
 		"social": maxf(0.0, social),
-		"desiccation_resistance": float(skin.get("desiccation_res", 0.15)),
+		"desiccation_resistance": resistance,
 		"ep_cost": total_ep,
 		"sprint_atp": sprint_atp,
 		"water_speed_mult": water_speed_mult,
 		"land_speed_mult": land_speed_mult,
 		"com_asymmetry": absf(com_bias),
-		"terrestrial_viable": grip >= LAND_GRIP_REQUIRED and float(skin.get("desiccation_res", 0.15)) >= LAND_DRYING_RESISTANCE,
+		"terrestrial_viable": grip >= LAND_GRIP_REQUIRED and resistance >= LAND_DRYING_RESISTANCE,
 	}
 
 
@@ -374,6 +394,10 @@ func to_canonical_dict() -> Dictionary:
 	# Omit the default so existing paired lineages and purchased visits still match.
 	if budding:
 		result.budding = true
+	if shell_pattern != 0:
+		result.shell_pattern = shell_pattern
+	if ADAPTATIONS.has(adaptation):
+		result.adaptation = adaptation
 	# Keep legacy genome hashes stable for the default body plan.
 	if body_plan in ["star", "bell"]:
 		result.body_plan = body_plan
@@ -405,6 +429,10 @@ func to_dict() -> Dictionary:
 	var d := to_canonical_dict()
 	if not lineage_id.is_empty():
 		d["lineage_id"] = lineage_id
+	if generation > 1:
+		d["generation"] = generation
+	if not recessive.is_empty():
+		d["recessive"] = recessive.duplicate(true)
 	d["genome_hash"] = genome_hash
 	return d
 
@@ -418,6 +446,13 @@ static func from_dict(d: Dictionary) -> CreatureDNA:
 		dna.arm_reach = clampf(float(d.get("arm_reach", 0.8)), 0.25, 1.25)
 	dna.lineage_id = str(d.get("lineage_id", ""))
 	dna.budding = d.get("budding", false) == true
+	dna.generation = clampi(int(d.get("generation", 1)), 1, 1000000)
+	dna.shell_pattern = clampi(int(d.get("shell_pattern", 0)), 0, SHELL_NAMES.size() - 1)
+	var mutation := str(d.get("adaptation", ""))
+	if ADAPTATIONS.has(mutation):
+		dna.adaptation = mutation
+	if d.get("recessive") is Dictionary:
+		dna.recessive = _read_reserve(d.recessive)
 	dna.species_name = str(d.get("species_name", "Imported Organism"))
 	dna.creator_id = str(d.get("creator_id", "unknown"))
 	var ph: Array = d.get("parent_hashes", [])
@@ -473,3 +508,31 @@ static func from_base64_code(code: String) -> CreatureDNA:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return null
 	return CreatureDNA.from_dict(parsed)
+
+
+## Accept only a flat set of alternative traits from a portable code. Never
+## deserialize full ancestor genomes into the next generation.
+static func _read_reserve(raw: Dictionary) -> Dictionary:
+	var traits := {}
+	for gene in ["base_color_hex", "highlight_color_hex", "biolum_color_hex"]:
+		var color = raw.get(gene)
+		if color is String and color.length() == 7 and color.begins_with("#") and Color.html_is_valid(color):
+			traits[gene] = color
+	for gene in ["body_girth_scale", "arm_reach", "shell_pattern"]:
+		var value = raw.get(gene)
+		if (value is int or value is float) and is_finite(value):
+			match gene:
+				"arm_reach": traits[gene] = snappedf(clampf(value, 0.25, 1.25), 0.01)
+				"body_girth_scale": traits[gene] = snappedf(clampf(value, 0.4, 2.2), 0.01)
+				"shell_pattern": traits[gene] = clampi(int(value), 0, SHELL_NAMES.size() - 1)
+	var arms = raw.get("tentacles")
+	if arms is Array and arms.size() > 0 and arms.size() <= 128:
+		var clean := []
+		for entry in arms:
+			if not entry is Array or entry.size() != 2 or not entry[0] is String or rig_kind(entry[0]) != "tentacle":
+				return traits
+			if not (entry[1] is int or entry[1] is float) or not is_finite(entry[1]):
+				return traits
+			clean.append([entry[0], snappedf(clampf(entry[1], 0.35, 2.5), 0.01)])
+		traits.tentacles = clean
+	return traits

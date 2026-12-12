@@ -13,7 +13,7 @@ const BONE := Color("#ffdfa0")
 const ICE := Color("#77f8ea")
 
 
-func build(holder: Node3D, id: String, side: int, material: Material) -> void:
+func build(holder: Node3D, id: String, side: int, material: Material, pattern := 0) -> void:
 	root = holder
 	skin = material
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -22,7 +22,7 @@ func build(holder: Node3D, id: String, side: int, material: Material) -> void:
 		"tail": _tail(id)
 		"sensor": _sensor(id)
 		"mouth": _mouth(id)
-		"guard", "shell": _guard(id)
+		"guard", "shell": _guard(id, pattern if CreatureDNA.rig_kind(id) == "shell" else 0)
 		"fin":
 			for i in range(7):
 				var angle := -0.75 + 0.22 * i
@@ -219,13 +219,14 @@ func _mouth(id: String) -> void:
 
 # The shell grows from the center to its lip in one expanding whorl. The
 # surface tracks the growth lines so the markings turn with the shell.
-func _nautilus() -> void:
+func _nautilus(pattern: int) -> void:
 	const ROWS := 156
 	const SIDES := 32
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ivory := Color("#deb06e")
-	var ochre := Color("#85342b")
+	var ivory := Color(CreatureDNA.SHELL_COLORS[pattern][0])
+	var ochre := Color(CreatureDNA.SHELL_COLORS[pattern][1])
+	var bands := float([24, 13, 18, 29][pattern])
 	for i in range(ROWS + 1):
 		var u := float(i) / ROWS
 		var angle := -2.43 + (u - 1.0) * TAU * 2.08
@@ -236,10 +237,12 @@ func _nautilus() -> void:
 		var lip := smoothstep(0.976, 1.0, u)
 		for j in range(SIDES + 1):
 			var v := TAU * j / SIDES
-			var wave := 2.0 * PI * (24.0 * u + 0.22 * cos(v))
+			var wave := TAU * (bands * u + 0.22 * cos(v * (1 + pattern)))
 			var ridge := 1.0 + 0.018 * cos(wave) + 0.08 * lip
 			var rim := radial * cos(v) * radius * 0.556 + Vector3.RIGHT * sin(v) * 0.241 * pow(growth, 0.74)
 			var band := smoothstep(0.24, 0.85, sin(wave))
+			if pattern == 2:
+				band = maxf(band * 0.45, smoothstep(1.1, 1.75, cos(wave) + cos(v*8)))
 			var seam := pow(maxf(0, -cos(v)), 4)
 			var pigment := ivory.lerp(ochre, maxf(band, seam)).lerp(Color("#f3c790"), lip)
 			surface.set_color(pigment)
@@ -261,15 +264,18 @@ func _nautilus() -> void:
 	opening.rotation.x = -2.43
 
 
-func _guard(id: String) -> void:
+func _guard(id: String, pattern: int) -> void:
 	var enamel := _color(Color("#dbac77"))
 	var accent := _color(Color("#a84537"))
+	if pattern > 0:
+		enamel = _color(Color(CreatureDNA.SHELL_COLORS[pattern][0]))
+		accent = _color(Color(CreatureDNA.SHELL_COLORS[pattern][1]))
 	match id:
 		"boss":
 			_ring(0.037, 0.157, 0.051, skin)
 			_oval(Vector3(0,0,0.075), Vector3(0.135,0.135,0.15), enamel)
 		"spiral_shell":
-			_nautilus()
+			_nautilus(pattern)
 		"turtle":
 			_oval(Vector3(0,0,0.024),Vector3(0.48,0.59,0.22),skin)
 			for i in range(8):

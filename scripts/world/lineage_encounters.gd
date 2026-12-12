@@ -1,4 +1,5 @@
 extends RefCounted
+const Heredity := preload("res://resources/creature/inheritance.gd")
 ## One local adult per lineage and region. Persist its identity, memories and
 ## resting time. A call never converts a different species into a mate.
 static func related(player: CreatureRig, animal: AICreatureAgent) -> bool:
@@ -55,11 +56,7 @@ static func invite(player: CreatureRig, entities: Node3D, records: Dictionary) -
 	kin.position = site
 	kin.forage_site = site
 	kin.kin_dna = parent.duplicate(true) as CreatureDNA
-	# Individual variation keeps the two silhouettes familiar and distinguishable.
-	var accent := Color("#ffb079") if hash(key) % 2 == 0 else Color("#b7fbff")
-	kin.kin_dna.base_color_hex = "#" + Color(parent.base_color_hex).lerp(accent, 0.24).to_html(false)
-	kin.kin_dna.biolum_color_hex = "#" + accent.to_html(false)
-	kin.kin_dna.recompute_hash()
+	Heredity.individualize(kin.kin_dna, key, int(WorldSaveManager.active_world_meta.get("seed", 0)))
 	if player.ocean_life:
 		kin.ocean_size = clampf(player.body_size * 1.08, 0.20, 0.49)
 		kin.scale = Vector3.ONE * kin.ocean_size

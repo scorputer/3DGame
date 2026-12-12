@@ -14,6 +14,10 @@ Modular parallel-track vertical slice for **Godot 4.7.2-stable**, uniting 6 deco
 2. Press **F5** to launch the lobby, create a world (*Darwinian Crucible* or *Sanctuary*), and play the vertical slice (`WASD`, `Space` Sprint, `C` Call mate or greet when budding, `F` Bio-Flash).
 3. Open `modules/biomes/test_biomes.tscn` or `modules/interactions/test_interactions.tscn` (press **F6**) to QA each specialist module in isolation.
 
+### Android editor
+
+Run `python3 tools/package_android_editor.py LUCA-Android.zip` in a checkout to package the committed game. The ZIP contains project.godot at the root with Compatibility rendering selected, all game scripts and assets, and no desktop import cache. Extract into a fresh folder, select **Import** in the Android editor, open **project.godot**, wait for the first import and press **Play** in landscape orientation.
+
 ## Try a body plan
 
 Open the free Creature Lab from the lobby. Under **Try a body plan**, pick **Tide snail**, **Octopus**, **Moon jelly** or **Sea star**. Switch between drafts freely during this Lab visit. **Return to my creature** restores your original draft. Save the design you want to keep before leaving. The examples stay out of Discovery to preserve lineage costs and unlocks.
@@ -168,6 +172,25 @@ In Discovery, **Hatch** shows upgrade costs and available EP. Each added
 part costs its listed price, including each member of a mirrored pair.
 A more expensive skin costs the difference. Reshaping and recoloring
 are free. Free Play edits cost no EP and its regular Lab is always available.
+
+### Family traits
+
+The family panel appears beside the offspring when the parts grid shows its
+categories. Tap the swatches below each parent to choose body pigment,
+markings, glow, girth, star reach, shell pattern or tentacle length. Only
+different, compatible traits appear. Switching traits costs no EP. Parts,
+mounts and symmetry stay on the player's original body plan.
+
+One alternative per trait can skip a generation. A third column appears
+when a grandparent contributed a trait neither adult displays. The initial
+mix is saved at conception. Leaving the editor and returning restores that
+same mix. A bud copies a single parent.
+
+When neither adult has an adaptation, each birth has a one-in-five chance
+of a new one. Keep or decline it before hatching. Streamlined increases
+swimming speed by 10%, Endurance lowers sprint ATP costs by 15%, and
+Moisture seal reduces water loss on land by 25%. A retained adaptation
+passes to the next child. Effects never stack.
 
 ### Wildlife and gentle chases
 

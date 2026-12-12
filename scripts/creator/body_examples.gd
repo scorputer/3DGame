@@ -34,7 +34,7 @@ func setup() -> void:
 			tile.add_theme_stylebox_override(state, style)
 		grid.add_child(tile)
 		var picture := TextureRect.new()
-		picture.texture = _portrait(dna)
+		picture.texture = portrait(self, dna)
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.position = Vector2(4, 1)
@@ -66,13 +66,13 @@ func choose(species: String) -> void:
 	loaded.emit(drafts[species])
 
 
-func _portrait(dna: CreatureDNA) -> Texture2D:
+static func portrait(container: Node, dna: CreatureDNA) -> Texture2D:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(252, 184)
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	add_child(viewport)
+	container.add_child(viewport)
 	var rig := RIG.instantiate() as CreatureRig
 	rig.preview_mode = true
 	rig.active_dna = dna

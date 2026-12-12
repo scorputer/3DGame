@@ -33,6 +33,9 @@ var _arm_reach := HSlider.new()
 var _star_label := Label.new()
 var _parent_dna: CreatureDNA
 var _visit_state := {}
+const Heredity := preload("res://resources/creature/inheritance.gd")
+const FamilyPanel := preload("res://scripts/creator/family_panel.gd")
+var family: FamilyPanel
 const Reveal := preload("res://scripts/creator/offspring_reveal.gd")
 var _reveal: Reveal
 var _tap_kind := ""
@@ -116,8 +119,13 @@ func _ready() -> void:
 		_parent_dna = CreatureDNA.from_dict(_visit_state.dna) if _visit_state.has("dna") else working_dna.duplicate(true)
 		var visit: Dictionary = _visit_state.get("evolution_visit", {})
 		if visit.get("lineage", "") == _parent_dna.lineage_id:
-			working_dna = _parent_dna.duplicate(true)
-			working_dna.biolum_color_hex = visit.get("glow", working_dna.biolum_color_hex)
+			if visit.has("child"):
+				working_dna = CreatureDNA.from_dict(visit.child)
+			else:
+				# Preserve visits earned before parental snapshots were introduced.
+				working_dna = _parent_dna.duplicate(true)
+				working_dna.generation = _parent_dna.generation + 1
+				working_dna.biolum_color_hex = visit.get("glow", working_dna.biolum_color_hex)
 		$CanvasLayer/RootLayout/BottomBar/BackMenuBtn.text = "Return to world"
 	palette.discovery_dna = working_dna
 
@@ -213,6 +221,14 @@ func _ready() -> void:
 	$CanvasLayer.move_child(_box, 0)
 	_build_advanced_sculpt_controls()
 	_build_body_plans(right)
+	var birth: Dictionary = _visit_state.get("evolution_visit", {})
+	if _parent_dna and birth.has("child"):
+		family = FamilyPanel.new()
+		right.add_child(family)
+		right.move_child(family, 1)
+		var mate := CreatureDNA.from_dict(birth.mate_dna) if birth.has("mate_dna") else null
+		family.setup(_parent_dna, mate, working_dna, birth.get("mutated", false))
+		family.chosen.connect(_inherit_trait)
 	_orient_design()
 	$CanvasLayer.add_child(_spine)
 	$CanvasLayer.move_child(_spine, 0)
@@ -220,6 +236,20 @@ func _ready() -> void:
 	_apply_and_refresh("Tap the torso to sculpt its segments. Double-click or hold a part to edit it.")
 	if arrived and not _visit_state.get("evolution_visit", {}).is_empty():
 		_start_reveal()
+
+
+func _inherit_trait(key: String, value: Variant, message: String) -> void:
+	if _reveal:
+		return
+	if swim_button.button_pressed:
+		swim_button.button_pressed = false
+	if key == "adaptation":
+		working_dna.adaptation = value
+	else:
+		Heredity.express(working_dna, key, value)
+	girth_slider.set_value_no_signal(working_dna.body_girth_scale)
+	_sync_plan()
+	_apply_and_refresh(message)
 
 
 func _start_reveal() -> void:
@@ -300,7 +330,13 @@ func _toggle_swim(on: bool) -> void:
 	status_label.text = "Touch the creature or an editing control to pause." if on else "Ready to sculpt."
 
 
+func _sync_family() -> void:
+	if family:
+		family.visible = palette.category == "" and not _inspecting_placement and not _spine.visible
+
+
 func _sync_plan() -> void:
+	_sync_family()
 	var star := working_dna.body_plan == "star"
 	_star_controls.visible = star and palette.category == "" and not _inspecting_placement
 	_torso_button.visible = working_dna.body_plan == "spine"
@@ -477,6 +513,10 @@ func _on_import_code_pressed() -> void:
 	if _parent_dna:
 		imported.lineage_id = _parent_dna.lineage_id
 		imported.budding = _parent_dna.budding
+		imported.generation = working_dna.generation
+		imported.parent_hashes = working_dna.parent_hashes.duplicate()
+		imported.recessive = working_dna.recessive.duplicate(true)
+		imported.adaptation = working_dna.adaptation
 	if examples:
 		examples.drafts[""] = imported
 		examples.choose("")
@@ -498,6 +538,8 @@ func _on_spawn_world_pressed() -> void:
 		var visit: Dictionary = state.evolution_visit
 		working_dna.parent_hashes = PackedStringArray([str(visit.parent)])
 		working_dna.budding = _parent_dna.budding
+		if family and not _parent_dna.budding:
+			Heredity.carry(working_dna, family.choices)
 		if not _parent_dna.budding:
 			working_dna.parent_hashes.append(str(visit.mate))
 		if WorldSaveManager.in_discovery():
@@ -545,6 +587,10 @@ func _on_back_menu_pressed() -> void:
 
 
 func _apply_and_refresh(msg: String) -> void:
+	if family:
+		if not _parent_dna.budding:
+			Heredity.carry(working_dna, family.choices)
+		family.refresh(working_dna)
 	working_dna.recompute_hash()
 	rig.apply_dna(working_dna)
 	palette.refresh_skin(rig, working_dna)
@@ -566,6 +612,11 @@ func _apply_and_refresh(msg: String) -> void:
 		+ "[b]Chief Scientist:[/b] %s" % viability
 	)
 	status_label.text = msg
+	if working_dna.generation > 1:
+		stats_label.text += "\nGeneration %d" % working_dna.generation
+	if not working_dna.adaptation.is_empty():
+		var adaptation: Array = CreatureDNA.ADAPTATIONS[working_dna.adaptation]
+		stats_label.text += "\n%s · %s" % adaptation
 	if _parent_dna:
 		var commit_button := $CanvasLayer/RootLayout/BottomBar/SpawnWorldBtn as Button
 		var quote := working_dna.upgrade_quote(_parent_dna)
@@ -1142,6 +1193,8 @@ func _refresh_part_card() -> void:
 		return
 	var part: Dictionary = CreatureDNA.PART_CATALOG[kind]
 	var multiplier := _metabolic_multiplier()
+	if working_dna.adaptation == "stamina":
+		multiplier *= 0.85
 	var count := 2 if symmetry_check.button_pressed else 1
 	var lines := PackedStringArray([str(part.name), "", "Per part", "DNA cost   %d EP" % int(part.cost),
 		"Sprint load   +%.2f ATP/s" % (float(part.sprint_atp) * multiplier), ""])
@@ -1241,6 +1294,7 @@ func _build_part_transform_controls(right: VBoxContainer) -> void:
 
 
 func _sync_transform_controls() -> void:
+	_sync_family()
 	if _axis_sliders.is_empty():
 		return
 	var placed := _inspecting_placement and not _selection.is_empty() and _selection[0] < working_dna.parts.size()

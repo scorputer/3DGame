@@ -109,6 +109,11 @@ func run() -> void:
 	await _ticks(125)
 	checks.assert_true(lab._reveal == null and not lab.rig.preview_swim and lab.rig.skeleton.visible, "Growth ends in an editable, still offspring")
 	var draft := lab.working_dna as CreatureDNA
+	var original_mix := draft.to_dict()
+	checks.assert_true(lab.family and lab.family.visible and lab.family.buttons.has("base_color_hex"), "Paired offspring display selectable family traits")
+	checks.assert_true(draft.generation == 2 and draft.biolum_color_hex == WorldSaveManager.load_player_state("peer_1").evolution_visit.mate_dna.biolum_color_hex, "Preview uses the actual saved mate")
+	lab.family.buttons.base_color_hex[1].pressed.emit()
+	checks.assert_true(draft.base_color_hex != original_mix.base_color_hex and draft.upgrade_quote(lab._parent_dna).cost == 0, "Switching an inherited color is free")
 	var hatch := lab.find_child("SpawnWorldBtn") as Button
 	for i in range(10):
 		draft.parts.append({"part_id": "plate"})
@@ -125,6 +130,7 @@ func run() -> void:
 	if not await _expect_scene("reopen Evolution Lab", LAB):
 		return
 	lab = tree.current_scene
+	checks.assert_true(lab.working_dna.to_dict() == original_mix, "Reopening restores the exact birth roll without discarded edits")
 	for down in [true, false]:
 		var touch := InputEventScreenTouch.new()
 		touch.position = Vector2(620, 345)

@@ -914,7 +914,7 @@ func _build_sculpted_part(p: Dictionary, skin_mat: Material, hip_height: float =
 		holder.add_child(plate)
 
 	else:
-		Sculpt.new().build(holder, pid, side, skin_mat)
+		Sculpt.new().build(holder, pid, side, skin_mat, active_dna.shell_pattern if active_dna else 0)
 
 	var custom_hex: String = str(p.get("color_hex", ""))
 	if not custom_hex.is_empty():

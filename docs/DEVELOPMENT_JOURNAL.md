@@ -134,3 +134,18 @@ Regression coverage includes ordinary Discovery and Free Play buttons, mate
 eligibility, interrupted courtship, skip and resume, inherited anatomy, stable
 growth transforms, single-spend accounting, and a normal-speed hatchling
 escape. The courtship and chase recordings exercise live game logic.
+
+## 2026-12-12 · Family traits
+
+The Creator opens the saved offspring genome, with real parent portraits
+and touch controls for passing down colors, proportions, shell patterns
+and compatible tentacle lengths. One alternate per trait permits a skipped
+generation. A single adaptation affects speed, sprint drain or water loss.
+Wild offspring use the same trait selection. Legacy visits retain their
+original glow and prices. Portable DNA preserves the generation and hidden
+traits without copying a recursive tree.
+
+Test coverage includes a three-generation Tide snail replay, the original
+budding and paid-upgrade paths, 50 generations of portable data and the
+Android editor project package. The Android ZIP uses Compatibility rendering.
+A physical phone playtest is still required to assess on-device performance.

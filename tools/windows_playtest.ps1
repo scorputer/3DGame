@@ -136,6 +136,13 @@ Invoke-Godot $editor $source @('--headless','--path',$source,'--log-file',$cycle
 if (-not (Select-String -LiteralPath (Join-Path $evidence 'life-cycle.stdout.log') -Pattern '=== LIFE CYCLE: [1-9]\d* passed, 0 failed ===' -Quiet)) {
     throw 'Missing successful life cycle summary'
 }
+$familyLog = Join-Path $evidence 'inheritance.engine.log'
+Invoke-Godot $editor $source @('--headless','--path',$source,'--log-file',$familyLog,
+    '--fixed-fps','60','res://tests/inheritance.tscn') 180 'inheritance'
+[void](Read-EngineLog 'inheritance')
+if (-not (Select-String -LiteralPath (Join-Path $evidence 'inheritance.stdout.log') -Pattern '=== INHERITANCE: [1-9]\d* passed, 0 failed ===' -Quiet)) {
+    throw 'Missing successful inheritance summary'
+}
 $exportLog = Join-Path $evidence 'export.engine.log'
 $target = Join-Path $stage 'LUCA.exe'
 Invoke-Godot $editor $source @('--headless','--verbose','--path',$source,'--log-file',$exportLog,
@@ -173,7 +180,9 @@ Press Esc or right-click again to release the cursor.
 Start a new generation
 - Tap Call mate, then Mate when your relative arrives. Stay close briefly.
 - For an asexual lineage choose Budding in the Lab, then tap Bud in the world.
-- Watch the embryo grow or tap to skip. Edit your offspring and press Hatch.
+- Watch the embryo grow or tap to skip. The family panel shows inherited traits.
+- Tap a swatch to choose the parent, mate or a returning grandparent trait.
+- Keep or decline a mutation. Edit your offspring and press Hatch.
 - Return to world keeps the visit available and discards uncommitted edits.
 - Greet gives a friendship and a chance to exchange DNA with other swimmers.
 - Switch on Chases in Free Play Sanctuary for a harmless bump. Swim away to escape.

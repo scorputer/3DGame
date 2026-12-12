@@ -1,4 +1,5 @@
 extends RefCounted
+const Heredity := preload("res://resources/creature/inheritance.gd")
 ## The nearby population shares a perception tick. Movement stays on physics frames.
 ## A meal funds reproduction. Danger interrupts courtship and disperses foragers.
 const STEP := 0.4
@@ -90,14 +91,11 @@ func _birth(parent: AICreatureAgent, mate: AICreatureAgent, entities: Node3D, re
 	baby.scale = Vector3.ONE * baby.ocean_size
 	baby.cruise_speed *= baby.ocean_size
 	var first := parent._rig_visual.active_dna
-	var dna := first.duplicate(true) as CreatureDNA
-	dna.parent_hashes = PackedStringArray([first.genome_hash])
+	var second: CreatureDNA = mate._rig_visual.active_dna if mate else null
+	var seed_value := hash([int(WorldSaveManager.active_world_meta.get("seed", 0)), str(baby.name)])
+	var dna := Heredity.conceive(first, second, seed_value)
+	dna.budding = parent.budding
 	if mate:
-		var second := mate._rig_visual.active_dna
-		dna.parent_hashes.append(second.genome_hash)
-		dna.base_color_hex = "#" + Color(first.base_color_hex).lerp(Color(second.base_color_hex), 0.5).to_html(false)
-		dna.highlight_color_hex = second.highlight_color_hex
-		dna.spine_length_scale = (first.spine_length_scale + second.spine_length_scale) * 0.5
 		if mate.carries_paddle():
 			for part in dna.parts:
 				if part.part_id == "fin":
