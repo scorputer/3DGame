@@ -169,6 +169,11 @@ def main():
                         "res://tests/ocean_biome.tscn"],
         output, env, r"=== OCEAN BIOME: [1-9]\d* passed, 0 failed ===",
     )
+    props = run(
+        "world-prop-clearance", [GODOT, "--headless", "--fixed-fps", "60",
+                                 "res://tests/world_prop_clearance.tscn"],
+        output, env, r"=== WORLD PROP CLEARANCE: [1-9]\d* passed, 0 failed ===",
+    )
     extra_gates = []
     for scene, marker in (("creature_framing", "FRAMING"),
                           ("ocean_encounters", "OCEAN ENCOUNTERS"),
@@ -182,7 +187,7 @@ def main():
         ))
     passed = all((units, simulation, environment, habitat_competition, predator_pressure, living_systems, society, timeline, timeline_lobby, habitat_sandbox_lobby,
                   startup, touch, desktop_movement, motion, encounter, discovery,
-                  lobby, gestures, feeding, ocean, *extra_gates))
+                  lobby, gestures, feeding, ocean, props, *extra_gates))
     rendered_timeline = run(
         "rendered-timeline", [GODOT, "--rendering-method", "gl_compatibility",
                               "--audio-driver", "Dummy", "--script", "tests/test_timeline_lobby.gd"],

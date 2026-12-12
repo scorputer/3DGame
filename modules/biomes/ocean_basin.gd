@@ -93,6 +93,8 @@ func _make_tile(key: Vector2i) -> Node3D:
 	var shape := CollisionShape3D.new()
 	shape.shape = mesh.create_trimesh_shape()
 	var ground := StaticBody3D.new()
+	if ocean:
+		ground.collision_layer |= NutrientSpore.OCEAN_SURFACE_LAYER
 	ground.add_child(shape)
 	tile.add_child(ground)
 	var rng := RandomNumberGenerator.new()
@@ -134,6 +136,8 @@ func _add_outcrops(tile: Node3D, rng: RandomNumberGenerator) -> void:
 	var shape := CollisionShape3D.new()
 	shape.shape = collision
 	var body := StaticBody3D.new()
+	if ocean:
+		body.collision_layer |= NutrientSpore.OCEAN_SURFACE_LAYER
 	body.add_child(shape)
 	tile.add_child(body)
 
