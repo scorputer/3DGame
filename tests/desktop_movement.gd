@@ -4,6 +4,10 @@ const RIG = preload("res://scenes/creature/creature_rig.tscn")
 var checks := TestSuiteBase.new()
 
 func _ready() -> void:
+	# The headless display defaults to 64x64 regardless of --resolution.
+	# Use a letterboxed window to exercise the shipping canvas transform.
+	if get_window().size.x < 100:
+		get_window().size = Vector2i(1024, 768)
 	call_deferred("_run")
 
 func _run() -> void:
@@ -145,6 +149,24 @@ func _test_pointer(rig: CreatureRig, center: Vector2, cancel: InputEventAction) 
 	await _ticks(5)
 	var pointer := rig.pointer
 	var start := rig.position
+	var arm := rig.get_node("SpringArm3D") as SpringArm3D
+	var swimmer := CharacterBody3D.new()
+	var body := CollisionShape3D.new()
+	body.shape = SphereShape3D.new()
+	swimmer.add_child(body)
+	swimmer.position = arm.global_position + arm.global_basis.z * 1.6
+	add_child(swimmer)
+	await _ticks(5)
+	checks.assert_true(arm.get_hit_length() > arm.spring_length - 0.05,
+		"A passing swimmer cannot push the camera through the selected creature")
+	var marked := rig.camera.unproject_position(rig.skeleton.to_global(rig._sample_spine_center(0.5)))
+	_left(marked, true)
+	_left(marked, false)
+	checks.assert_true(pointer.selected and marked.distance_to(center) < 90,
+		"The player stays centered and selectable with another animal in the way")
+	get_viewport().push_input(cancel, true)
+	swimmer.queue_free()
+	await _ticks(2)
 	_left(center, true)
 	var drag := InputEventMouseMotion.new()
 	drag.position = center + Vector2(100, 0)

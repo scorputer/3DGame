@@ -85,7 +85,20 @@ func _ready() -> void:
 			touch_navigation.walking = true
 			camera.add_child(touch_navigation)
 			$SpringArm3D.add_excluded_object(get_rid())
+			# A passing swimmer must not shove the camera through our own
+			# torso. Only the camera ignores actors. Terrain still blocks it.
+			for actor in get_tree().get_nodes_in_group("shore_animals") + get_tree().get_nodes_in_group("player_creatures"):
+				_exclude_from_camera(actor)
+			get_tree().node_added.connect(_exclude_from_camera)
 			_frame_player()
+
+
+func _exclude_from_camera(actor: Node) -> void:
+	if actor == self or actor is not CharacterBody3D or actor.collision_layer == 0:
+		return
+	var arm := $SpringArm3D as SpringArm3D
+	arm.add_excluded_object(actor.get_rid())
+	actor.tree_exiting.connect(arm.remove_excluded_object.bind(actor.get_rid()), CONNECT_ONE_SHOT)
 
 
 func consume_nutrients(amount: int) -> void:
