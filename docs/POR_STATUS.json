@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "asOf": "2026-12-11T23:28:00-08:00",
+  "asOf": "2026-12-12T16:00:00Z",
   "milestones": [
     {
       "id": "foundation",
@@ -62,15 +62,15 @@
       "state": "active",
       "actual": null,
       "forecast": null,
-      "summary": "Replay and simulated landscape touch have passed. Broader persistence, bounded performance, and device smoke checks are not all signed off.",
+      "summary": "The combined playtest passed regression for center snapping, knee shaping, tail gait, and one Early Ocean clipping fix. Broader persistence, bounded performance, and physical device smoke checks are not all signed off.",
       "evidence": [
         [
-          "Mobile regression",
-          "/actions/runs/48728612847"
+          "Combined regression",
+          "/actions/runs/48948981966"
         ],
         [
-          "Latest verified predator-model regression",
-          "/actions/runs/48940309746"
+          "Simulated landscape touch",
+          "/actions/runs/48728612847"
         ]
       ]
     },
@@ -79,11 +79,11 @@
       "state": "planned",
       "actual": null,
       "forecast": null,
-      "summary": "A standalone Windows playtest exists; it is not the December 31 milestone candidate. The final package still needs fresh QA and a changelog.",
+      "summary": "The Windows creator playtest passed a native launch check. It is an interim playtest, not the December 31 candidate. The final package still needs fresh QA and a changelog.",
       "evidence": [
         [
-          "Current Windows playtest evidence",
-          "/actions/runs/48725627375"
+          "Windows startup",
+          "/actions/runs/48948981948"
         ],
         [
           "Release criteria",
